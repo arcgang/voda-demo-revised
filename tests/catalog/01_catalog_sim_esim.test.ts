@@ -205,6 +205,11 @@ describe("GET /api/markets/{marketCode}/catalog?category=sim", () => {
     const { status } = await get("/api/markets/XX/catalog?category=sim");
     expect(status).toBe(404);
   });
+
+  it("returns HTTP 400 for a structurally invalid market code in the path (e.g. 'ZA!')", async () => {
+    const { status } = await get("/api/markets/ZA!/catalog?category=sim");
+    expect(status).toBe(400);
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -340,5 +345,46 @@ describe("GET /api/markets/{marketCode}/catalog — market isolation", () => {
       // The product ID must be one of the ZA-seeded SIM products
       expect(["sim_standard_za"]).toContain(p.id);
     }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Suite 4: keyset pagination via cursor parameter
+// ---------------------------------------------------------------------------
+
+describe("GET /api/markets/{marketCode}/catalog — keyset pagination", () => {
+  it("passing cursor=sim_standard_za returns no SIM products (all product_ids are <= the cursor)", async () => {
+    // sim_standard_za is the only ZA SIM product; using it as the cursor means
+    // product_id > 'sim_standard_za' matches nothing.
+    const { status, body } = await get(
+      "/api/markets/ZA/catalog?category=sim&cursor=sim_standard_za"
+    );
+    expect(status).toBe(200);
+    expect(isCatalogResponse(body)).toBe(true);
+    const catalog = body as CatalogResponse;
+    expect(catalog.products).toHaveLength(0);
+  });
+
+  it("passing an early cursor returns only products whose id is lexicographically after the cursor", async () => {
+    // 'esim_za' < 'sim_standard_za' alphabetically, so cursor='esim_za' should exclude
+    // esim_za itself and return any eSIM products with id > 'esim_za' — none in seed data.
+    const { status, body } = await get(
+      "/api/markets/ZA/catalog?category=esim&cursor=esim_za"
+    );
+    expect(status).toBe(200);
+    expect(isCatalogResponse(body)).toBe(true);
+    const catalog = body as CatalogResponse;
+    // esim_za is the only ZA eSIM; the cursor excludes it, so result is empty
+    expect(catalog.products).toHaveLength(0);
+  });
+
+  it("passing cursor='' (empty string) behaves identically to no cursor — returns all products", async () => {
+    const withCursor = await get("/api/markets/ZA/catalog?category=esim&cursor=");
+    const withoutCursor = await get("/api/markets/ZA/catalog?category=esim");
+    expect(withCursor.status).toBe(200);
+    expect(withoutCursor.status).toBe(200);
+    const c1 = (withCursor.body as CatalogResponse).products.map((p) => p.id);
+    const c2 = (withoutCursor.body as CatalogResponse).products.map((p) => p.id);
+    expect(c1).toEqual(c2);
   });
 });

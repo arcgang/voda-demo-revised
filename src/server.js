@@ -45,11 +45,15 @@ async function resolveMarketCode(req, searchParams, pathMarketCode) {
   const sessionMatch = cookieHeader.match(/(?:^|;\s*)session_id=([^;]+)/);
   if (sessionMatch) {
     const sessionId = decodeURIComponent(sessionMatch[1]);
-    const result = await pool.query(
-      "SELECT market_code FROM customer_session WHERE session_id = $1 AND expires_at > NOW()",
-      [sessionId]
-    );
-    if (result.rows.length > 0) return result.rows[0].market_code;
+    try {
+      const result = await pool.query(
+        "SELECT market_code FROM customer_session WHERE session_id = $1 AND expires_at > NOW()",
+        [sessionId]
+      );
+      if (result.rows.length > 0) return result.rows[0].market_code;
+    } catch {
+      // malformed session_id (e.g. non-UUID) causes a PostgreSQL type error — fall through to next source
+    }
   }
 
   const headerMarket = (req.headers["x-market-code"] || "").toUpperCase();
@@ -82,11 +86,17 @@ async function handleCatalog(req, res, pathMarketCode, searchParams) {
     return sendJson(res, 404, { error: "Market not found" });
   }
 
+  const cursor = searchParams.get("cursor") || null;
   const params = [marketCode];
   let categoryClause = "";
   if (category) {
     params.push(category);
     categoryClause = `AND LOWER(product_type) = $${params.length}`;
+  }
+  let cursorClause = "";
+  if (cursor) {
+    params.push(cursor);
+    cursorClause = `AND product_id > $${params.length}`;
   }
 
   const sql = `
@@ -100,6 +110,7 @@ async function handleCatalog(req, res, pathMarketCode, searchParams) {
         OR metadata_json->>'availableInMarket' != 'false'
       )
       ${categoryClause}
+      ${cursorClause}
     ORDER BY product_id
     LIMIT 200
   `;
