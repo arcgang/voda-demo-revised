@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from "react";
+import React, { useEffect } from "react";
 
 interface FieldError {
   fieldId: string;
@@ -12,12 +12,9 @@ interface FieldErrorSummaryProps {
 export function FieldErrorSummary({
   errors,
 }: FieldErrorSummaryProps): React.ReactElement {
-  const firstErrorFieldRef = useRef<string | null>(null);
-
   useEffect(() => {
     if (errors.length === 0) return;
     const firstId = errors[0].fieldId;
-    firstErrorFieldRef.current = firstId;
     const el = document.getElementById(firstId);
     if (el) {
       el.focus();
