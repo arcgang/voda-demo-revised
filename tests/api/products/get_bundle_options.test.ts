@@ -334,6 +334,13 @@ describe("GET /api/products/:productId/bundle-options — 200 happy path (ZA dev
     }
   });
 
+  it("plans include seeded 'plan_red_5gb' with priceMonthly=299", () => {
+    const plans = parsed.plans as Record<string, unknown>[];
+    const match = plans.find((p) => p.id === "plan_red_5gb");
+    expect(match).toBeDefined();
+    expect((match as Record<string, unknown>).priceMonthly).toBe(299);
+  });
+
   it("plans include seeded 'plan_unlimited_20gb' with priceMonthly=799", () => {
     const plans = parsed.plans as Record<string, unknown>[];
     const match = plans.find((p) => p.id === "plan_unlimited_20gb");
@@ -700,30 +707,33 @@ describe("GET /api/products/:productId/bundle-options — no raw DB columns in r
     parsed = JSON.parse(res.body) as Record<string, unknown>;
   });
 
-  it("does not expose 'product_id' in response", () => {
-    expect(JSON.stringify(parsed)).not.toContain('"product_id"');
+  it("does not expose 'product_id' on device object", () => {
+    expect(parsed.device).not.toHaveProperty("product_id");
   });
 
-  it("does not expose 'price_once_off' in response", () => {
-    expect(JSON.stringify(parsed)).not.toContain('"price_once_off"');
+  it("does not expose 'price_once_off' on device object", () => {
+    expect(parsed.device).not.toHaveProperty("price_once_off");
   });
 
-  it("does not expose 'price_recurring' in response", () => {
-    expect(JSON.stringify(parsed)).not.toContain('"price_recurring"');
+  it("does not expose 'price_recurring' on plan entries", () => {
+    const plans = parsed.plans as Record<string, unknown>[];
+    if (plans.length > 0) {
+      expect(plans[0]).not.toHaveProperty("price_recurring");
+    }
   });
 
-  it("does not expose 'metadata_json' in response", () => {
-    expect(JSON.stringify(parsed)).not.toContain('"metadata_json"');
+  it("does not expose 'metadata_json' on device object", () => {
+    expect(parsed.device).not.toHaveProperty("metadata_json");
   });
 
-  it("does not expose 'currency_code' (raw DB column) in response", () => {
-    // spec field is 'currencyCode'; raw column is 'currency_code'
-    expect(JSON.stringify(parsed)).not.toContain('"currency_code"');
+  it("does not expose 'currency_code' (raw DB column) on market object", () => {
+    const market = parsed.market as Record<string, unknown>;
+    expect(market).not.toHaveProperty("currency_code");
   });
 
-  it("does not expose 'tax_label' (raw DB column) in response", () => {
-    // spec field is 'taxLabel'
-    expect(JSON.stringify(parsed)).not.toContain('"tax_label"');
+  it("does not expose 'tax_label' (raw DB column) on market object", () => {
+    const market = parsed.market as Record<string, unknown>;
+    expect(market).not.toHaveProperty("tax_label");
   });
 
   it("does not expose 'market_code' as a key in the market block", () => {

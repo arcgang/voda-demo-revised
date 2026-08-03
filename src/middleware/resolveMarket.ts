@@ -17,8 +17,9 @@ export function resolveMarketCode(req: http.IncomingMessage): string | null {
   if (fromQuery) return fromQuery;
 
   // Step 2: session-based resolution is not yet implemented.
-  // When a session store is wired up, look up req.sessionId → session row →
-  // market_code here, before falling through to the header.
+  // TODO(VODA-SESSION-MARKET): When the session store is wired up, look up
+  // req.sessionId → customer_session row → market_code here, before falling
+  // through to the header fallback.
 
   const fromHeader = req.headers["x-market-code"];
   if (typeof fromHeader === "string" && fromHeader.length > 0)

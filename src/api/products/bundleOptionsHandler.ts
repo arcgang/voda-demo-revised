@@ -74,12 +74,18 @@ export async function handleBundleOptionsRequest(
   >;
   try {
     marketContext = await marketContextService.resolveMarket(marketCode);
-  } catch {
-    sendJson(res, 400, {
-      errorCode: "MARKET_NOT_FOUND",
-      message: `Market '${marketCode}' is not recognised.`,
-    });
-    return;
+  } catch (err) {
+    // VAL-01 errors from resolveMarket signal a not-found market — return 400.
+    // Any other error (DB connection failure, timeout, etc.) is a server fault.
+    const msg = err instanceof Error ? err.message : String(err);
+    if (msg.startsWith("VAL-01")) {
+      sendJson(res, 400, {
+        errorCode: "MARKET_NOT_FOUND",
+        message: `Market '${marketCode}' is not recognised.`,
+      });
+      return;
+    }
+    throw err;
   }
 
   const pool = getPool();
