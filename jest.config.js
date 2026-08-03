@@ -5,4 +5,5 @@ module.exports = {
   testMatch: ["**/tests/**/*.test.ts"],
   testTimeout: 60000,
   maxWorkers: 1,
+  setupFiles: ["./jest.setup.js"],
 };

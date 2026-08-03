@@ -1,18 +1,21 @@
 import { Pool } from "pg";
 
-function createPool(): Pool {
-  const connectionString =
-    process.env.TEST_DATABASE_URL ||
-    "postgresql://postgres:postgres@localhost:5432/voda_demo_test";
+const connectionString = process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL;
 
-  return new Pool({ connectionString });
+if (!connectionString) {
+  throw new Error(
+    "Missing required environment variable: DATABASE_URL " +
+      "(or TEST_DATABASE_URL for test environments). " +
+      "Set the connection string before starting the application."
+  );
 }
 
-let _pool: Pool | null = null;
+const pool = new Pool({
+  connectionString,
+  connectionTimeoutMillis: 5000,
+  idleTimeoutMillis: 30000,
+});
 
 export function getPool(): Pool {
-  if (!_pool) {
-    _pool = createPool();
-  }
-  return _pool;
+  return pool;
 }

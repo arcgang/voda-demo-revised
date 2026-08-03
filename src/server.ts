@@ -94,9 +94,8 @@ async function handleRequest(
       await consentService.recordConsent(sessionId, purposes, customerId);
       sendJson(res, 200, { recorded: purposes.length });
     } catch (err) {
-      const message =
-        err instanceof Error ? err.message : "An unexpected error occurred.";
-      sendError(res, 500, "INTERNAL_ERROR", message);
+      console.error({ event: "consent_record_error", cause: err });
+      sendError(res, 500, "INTERNAL_ERROR", "An unexpected error occurred.");
     }
     return;
   }
@@ -107,9 +106,8 @@ async function handleRequest(
 export function createApp(): http.Server {
   return http.createServer((req, res) => {
     handleRequest(req, res).catch((err: unknown) => {
-      const message =
-        err instanceof Error ? err.message : "An unexpected error occurred.";
-      sendError(res, 500, "INTERNAL_ERROR", message);
+      console.error({ event: "unhandled_request_error", cause: err });
+      sendError(res, 500, "INTERNAL_ERROR", "An unexpected error occurred.");
     });
   });
 }

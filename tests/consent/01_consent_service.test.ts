@@ -695,4 +695,24 @@ describe("POST /api/consent — HTTP endpoint", () => {
     expect(typeof b["errorCode"]).toBe("string");
     expect(typeof b["message"]).toBe("string");
   });
+
+  it("returns HTTP 500 with the documented error envelope and no SQL fragment when the database rejects the write", async () => {
+    // A well-formed UUID that is not present in customer_session causes the
+    // consent_record FK constraint to fire, making ConsentService throw.
+    const nonExistentSessionId = "ffffffff-ffff-ffff-ffff-ffffffffffff";
+    const { status, body } = await post("/api/consent", {
+      sessionId: nonExistentSessionId,
+      purposes: [{ purposeCode: "MARKETING", granted: false }],
+    });
+    expect(status).toBe(500);
+    const b = body as Record<string, unknown>;
+    expect(typeof b["errorCode"]).toBe("string");
+    expect(b["errorCode"]).toBe("INTERNAL_ERROR");
+    expect(typeof b["message"]).toBe("string");
+    // The response must not expose raw SQL text to the client.
+    const msg = b["message"] as string;
+    expect(msg).not.toMatch(/violates foreign key constraint/i);
+    expect(msg).not.toMatch(/consent_record/i);
+    expect(msg).not.toMatch(/customer_session/i);
+  });
 });
