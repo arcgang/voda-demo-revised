@@ -331,8 +331,7 @@ describe("GET /api/orders/:orderId — 404 for unknown order", () => {
     expect(res.statusCode).toBe(404);
 
     const body = JSON.parse(res.body) as Record<string, unknown>;
-    expect(typeof body.errorCode).toBe("string");
-    expect((body.errorCode as string).length).toBeGreaterThan(0);
+    expect(body.errorCode).toBe("ORDER_NOT_FOUND");
     expect(typeof body.message).toBe("string");
   });
 });
@@ -455,20 +454,20 @@ describe(`GET /api/orders/:orderId — 200 for demo order ${DEMO_ORDER_ID}`, () 
     const summary = body.confirmationSummary as Record<string, unknown>;
     const items = summary.lineItems as Record<string, unknown>[];
     const device = items.find((i) => i.lineType === "DEVICE");
-    expect(device).toBeDefined();
-    expect(device!.displayName).toBe("iPhone 15");
-    expect(device!.quantity).toBe(1);
-    expect(Number(device!.onceOffAmount)).toBe(18999.0);
+    if (!device) throw new Error("DEVICE line item not found in lineItems");
+    expect(device.displayName).toBe("iPhone 15");
+    expect(device.quantity).toBe(1);
+    expect(Number(device.onceOffAmount)).toBe(18999.0);
   });
 
   it("the PLAN line item has displayName 'Unlimited 20GB', quantity 1, recurringAmount 799", () => {
     const summary = body.confirmationSummary as Record<string, unknown>;
     const items = summary.lineItems as Record<string, unknown>[];
     const plan = items.find((i) => i.lineType === "PLAN");
-    expect(plan).toBeDefined();
-    expect(plan!.displayName).toBe("Unlimited 20GB");
-    expect(plan!.quantity).toBe(1);
-    expect(Number(plan!.recurringAmount)).toBe(799.0);
+    if (!plan) throw new Error("PLAN line item not found in lineItems");
+    expect(plan.displayName).toBe("Unlimited 20GB");
+    expect(plan.quantity).toBe(1);
+    expect(Number(plan.recurringAmount)).toBe(799.0);
   });
 });
 
@@ -558,6 +557,8 @@ describe(`GET /api/orders/:orderId — esimInstructions populated when activatio
   const ACTIVE_CART_ID = "b0000000-0000-0000-0000-000000000004";
   const ACTIVE_ORDER_ID = "c0000000-0000-0000-0000-000000000004";
 
+  let body: Record<string, unknown>;
+
   beforeAll(async () => {
     await seedClient.query(
       `INSERT INTO customer_session
@@ -598,32 +599,25 @@ describe(`GET /api/orders/:orderId — esimInstructions populated when activatio
        ON CONFLICT DO NOTHING`,
       [ACTIVE_ORDER_ID]
     );
-  });
 
-  it("returns esimInstructions as a non-null object when activation_state = 'ACTIVE'", async () => {
     const res = await httpGet(`${baseUrl}/api/orders/${ACTIVE_ORDER_ID}`, {
       "x-session-id": ACTIVE_SESSION_ID,
     });
-    expect(res.statusCode).toBe(200);
-    const body = JSON.parse(res.body) as Record<string, unknown>;
+    if (res.statusCode !== 200) throw new Error(`Expected 200, got ${res.statusCode}: ${res.body}`);
+    body = JSON.parse(res.body) as Record<string, unknown>;
+  });
+
+  it("returns esimInstructions as a non-null object when activation_state = 'ACTIVE'", () => {
     expect(body.esimInstructions).not.toBeNull();
     expect(typeof body.esimInstructions).toBe("object");
   });
 
-  it("esimInstructions.qrPayload is 'LPA:1$smdp.example.com$ACTIVE_CODE_004' when activation_state = 'ACTIVE'", async () => {
-    const res = await httpGet(`${baseUrl}/api/orders/${ACTIVE_ORDER_ID}`, {
-      "x-session-id": ACTIVE_SESSION_ID,
-    });
-    const body = JSON.parse(res.body) as Record<string, unknown>;
+  it("esimInstructions.qrPayload is 'LPA:1$smdp.example.com$ACTIVE_CODE_004' when activation_state = 'ACTIVE'", () => {
     const esim = body.esimInstructions as Record<string, unknown>;
     expect(esim.qrPayload).toBe("LPA:1$smdp.example.com$ACTIVE_CODE_004");
   });
 
-  it("esimInstructions.reference is 'esim_ref_active_004' when activation_state = 'ACTIVE'", async () => {
-    const res = await httpGet(`${baseUrl}/api/orders/${ACTIVE_ORDER_ID}`, {
-      "x-session-id": ACTIVE_SESSION_ID,
-    });
-    const body = JSON.parse(res.body) as Record<string, unknown>;
+  it("esimInstructions.reference is 'esim_ref_active_004' when activation_state = 'ACTIVE'", () => {
     const esim = body.esimInstructions as Record<string, unknown>;
     expect(esim.reference).toBe("esim_ref_active_004");
   });
@@ -637,6 +631,8 @@ describe(`GET /api/orders/:orderId — esimInstructions populated when activatio
   const COMPLETED_SESSION_ID = "a0000000-0000-0000-0000-000000000005";
   const COMPLETED_CART_ID = "b0000000-0000-0000-0000-000000000005";
   const COMPLETED_ORDER_ID = "c0000000-0000-0000-0000-000000000005";
+
+  let body: Record<string, unknown>;
 
   beforeAll(async () => {
     await seedClient.query(
@@ -678,32 +674,25 @@ describe(`GET /api/orders/:orderId — esimInstructions populated when activatio
        ON CONFLICT DO NOTHING`,
       [COMPLETED_ORDER_ID]
     );
-  });
 
-  it("returns esimInstructions as a non-null object when activation_state = 'COMPLETED'", async () => {
     const res = await httpGet(`${baseUrl}/api/orders/${COMPLETED_ORDER_ID}`, {
       "x-session-id": COMPLETED_SESSION_ID,
     });
-    expect(res.statusCode).toBe(200);
-    const body = JSON.parse(res.body) as Record<string, unknown>;
+    if (res.statusCode !== 200) throw new Error(`Expected 200, got ${res.statusCode}: ${res.body}`);
+    body = JSON.parse(res.body) as Record<string, unknown>;
+  });
+
+  it("returns esimInstructions as a non-null object when activation_state = 'COMPLETED'", () => {
     expect(body.esimInstructions).not.toBeNull();
     expect(typeof body.esimInstructions).toBe("object");
   });
 
-  it("esimInstructions.qrPayload is 'LPA:1$smdp.example.com$COMPLETED_CODE_005' when activation_state = 'COMPLETED'", async () => {
-    const res = await httpGet(`${baseUrl}/api/orders/${COMPLETED_ORDER_ID}`, {
-      "x-session-id": COMPLETED_SESSION_ID,
-    });
-    const body = JSON.parse(res.body) as Record<string, unknown>;
+  it("esimInstructions.qrPayload is 'LPA:1$smdp.example.com$COMPLETED_CODE_005' when activation_state = 'COMPLETED'", () => {
     const esim = body.esimInstructions as Record<string, unknown>;
     expect(esim.qrPayload).toBe("LPA:1$smdp.example.com$COMPLETED_CODE_005");
   });
 
-  it("esimInstructions.reference is 'esim_ref_completed_005' when activation_state = 'COMPLETED'", async () => {
-    const res = await httpGet(`${baseUrl}/api/orders/${COMPLETED_ORDER_ID}`, {
-      "x-session-id": COMPLETED_SESSION_ID,
-    });
-    const body = JSON.parse(res.body) as Record<string, unknown>;
+  it("esimInstructions.reference is 'esim_ref_completed_005' when activation_state = 'COMPLETED'", () => {
     const esim = body.esimInstructions as Record<string, unknown>;
     expect(esim.reference).toBe("esim_ref_completed_005");
   });
