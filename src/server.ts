@@ -1,28 +1,16 @@
 import * as http from "http";
 import { handleCatalogRequest } from "./market/marketRouter";
+import { sendJson } from "./http/sendJson";
 
-function sendJson(
-  res: http.ServerResponse,
-  status: number,
-  body: unknown
-): void {
-  const payload = JSON.stringify(body);
-  res.writeHead(status, {
-    "Content-Type": "application/json",
-    "Content-Length": Buffer.byteLength(payload),
-  });
-  res.end(payload);
-}
-
-// Pattern: /api/markets/:marketCode/catalog
-const CATALOG_ROUTE = /^\/api\/markets\/([^/]+)\/catalog(\?.*)?$/;
+// Pattern matches path only — server.ts strips the query string before testing.
+const CATALOG_ROUTE = /^\/api\/markets\/([^/]+)\/catalog$/;
 
 export const app = http.createServer(
   (req: http.IncomingMessage, res: http.ServerResponse) => {
     const urlPath = req.url?.split("?")[0] ?? "/";
 
     if (req.method === "GET") {
-      const catalogMatch = CATALOG_ROUTE.exec(req.url ?? "");
+      const catalogMatch = CATALOG_ROUTE.exec(urlPath);
       if (catalogMatch) {
         const marketCode = decodeURIComponent(catalogMatch[1]);
         handleCatalogRequest(req, res, marketCode).catch((err: unknown) => {

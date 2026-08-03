@@ -19,10 +19,15 @@ interface MarketConfigRow {
   lite_mode_default: boolean;
 }
 
+// Market codes must be 1–8 uppercase alphanumeric characters.
+const MARKET_CODE_RE = /^[A-Z0-9]{1,8}$/;
+
 export class MarketContextService {
   async resolveMarket(marketCode: string): Promise<MarketContext> {
-    if (!marketCode) {
-      throw new Error("VAL-01: marketCode is required");
+    if (!MARKET_CODE_RE.test(marketCode)) {
+      throw new Error(
+        `VAL-01: marketCode '${marketCode}' is not a valid market code (1–8 uppercase alphanumeric characters)`
+      );
     }
 
     const pool = getPool();
