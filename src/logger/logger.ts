@@ -22,10 +22,22 @@ const PII_KEYS = new Set([
   "pin",
 ]);
 
+function isPlainObject(v: unknown): v is Record<string, unknown> {
+  return v !== null && typeof v === "object" && !Array.isArray(v);
+}
+
+// Recurse into nested plain objects so PII nested under any key is redacted.
+// Arrays and non-object values are passed through without recursion.
 function redactPayload(payload: Record<string, unknown>): Record<string, unknown> {
   const result: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(payload)) {
-    result[key] = PII_KEYS.has(key) ? "[REDACTED]" : value;
+    if (PII_KEYS.has(key)) {
+      result[key] = "[REDACTED]";
+    } else if (isPlainObject(value)) {
+      result[key] = redactPayload(value);
+    } else {
+      result[key] = value;
+    }
   }
   return result;
 }

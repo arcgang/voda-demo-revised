@@ -88,7 +88,8 @@ describe("Logger: output format", () => {
 
     expect(lines.length).toBe(1);
     const record = parseRecord(lines[0]);
-    expect(typeof record).toBe("object");
+    expect(record.message).toBe("hello world");
+    expect(record.service).toBe("test-service");
   });
 
   it("includes all required top-level fields on every record", async () => {
@@ -383,8 +384,8 @@ describe("correlationMiddleware: propagates supplied X-Correlation-ID", () => {
       });
     });
 
-    expect(capturedContext).toBeDefined();
-    expect(capturedContext!.correlationId).toBe(suppliedId);
+    if (!capturedContext) throw new Error("expected capturedContext to be defined");
+    expect(capturedContext.correlationId).toBe(suppliedId);
   });
 
   it("generates a new correlation ID when X-Correlation-ID header is absent", async () => {
@@ -408,9 +409,9 @@ describe("correlationMiddleware: propagates supplied X-Correlation-ID", () => {
       });
     });
 
-    expect(capturedContext).toBeDefined();
-    expect(typeof capturedContext!.correlationId).toBe("string");
-    expect(capturedContext!.correlationId.length).toBeGreaterThan(0);
+    if (!capturedContext) throw new Error("expected capturedContext to be defined");
+    expect(typeof capturedContext.correlationId).toBe("string");
+    expect(capturedContext.correlationId.length).toBeGreaterThan(0);
   });
 
   it("generates different IDs for two requests without a header", async () => {
@@ -519,10 +520,10 @@ describe("getCorrelationContext", () => {
       captured = getCorrelationContext();
     });
 
-    expect(captured).not.toBeNull();
-    expect(captured!.correlationId).toBe("get-ctx-test-corr-id");
-    expect(captured!.orderRef).toBe("ord_get_ctx");
-    expect(captured!.journeyId).toBe("journey_get_ctx");
+    if (!captured) throw new Error("expected captured context to be defined");
+    expect(captured.correlationId).toBe("get-ctx-test-corr-id");
+    expect(captured.orderRef).toBe("ord_get_ctx");
+    expect(captured.journeyId).toBe("journey_get_ctx");
   });
 });
 
@@ -659,8 +660,38 @@ describe("NFR-31: journey reconstruction by orderRef and journeyId", () => {
 
     expect(lines.length).toBe(1);
     const raw = lines[0];
+    const record = parseRecord(raw);
+    const payload = record.payload as Record<string, unknown>;
     expect(raw).not.toContain("9001015800088");
     expect(raw).not.toContain("4111111111111111");
-    expect(raw).not.toContain("123");
+    expect(payload["cvv"]).toBe("[REDACTED]");
+    expect(payload["idDocumentNumber"]).toBe("[REDACTED]");
+    expect(payload["cardPan"]).toBe("[REDACTED]");
+  });
+
+  it("redacts PII fields nested inside a child object", async () => {
+    const logger = createLogger({ service: "onboarding-module" });
+    const ctx: CorrelationContext = {
+      correlationId: "corr-nested-pii",
+      orderRef: null,
+      journeyId: "journey_nested_pii",
+    };
+
+    const lines = await captureStdout(async () => {
+      await runWithCorrelationContext(ctx, async () => {
+        logger.info("nested pii check", {
+          billing: { cardPan: "4111111111111111" },
+          user: { idDocumentNumber: "9001015800088" },
+        });
+      });
+    });
+
+    expect(lines.length).toBe(1);
+    const record = parseRecord(lines[0]);
+    const payload = record.payload as Record<string, Record<string, unknown>>;
+    expect(payload["billing"]["cardPan"]).toBe("[REDACTED]");
+    expect(payload["user"]["idDocumentNumber"]).toBe("[REDACTED]");
+    expect(lines[0]).not.toContain("4111111111111111");
+    expect(lines[0]).not.toContain("9001015800088");
   });
 });
