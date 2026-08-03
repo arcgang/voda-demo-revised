@@ -62,7 +62,7 @@ export class PspAdapter {
     }
 
     const seq = ++this.sequence;
-    const provider_reference = `psp_ref_${currency.toLowerCase()}_${amount}_${seq}`;
+    const provider_reference = `psp_ref_${currency.toLowerCase()}_${seq}`;
 
     if (tokenReference.endsWith(this.failureSentinel)) {
       return {

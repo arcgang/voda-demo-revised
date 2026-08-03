@@ -76,10 +76,9 @@ describe("PspAdapter.authorizeCardToken — success path", () => {
     expect(result.status).toBe("APPROVED");
   });
 
-  it("returns a non-empty provider_reference on approval", () => {
+  it("returns a deterministic provider_reference on approval", () => {
     const result = adapter.authorizeCardToken(makeRequest({ tokenReference: "tok_valid_abc123" }));
-    expect(typeof result.provider_reference).toBe("string");
-    expect(result.provider_reference.length).toBeGreaterThan(0);
+    expect(result.provider_reference).toBe("psp_ref_zar_1");
   });
 
   it("does not include a reason field (or sets it to null/undefined) on approval", () => {
@@ -139,16 +138,14 @@ describe("PspAdapter.authorizeCardToken — failure path (default sentinel _FAIL
     expect(result.status).toBe("DECLINED");
   });
 
-  it("returns a non-empty provider_reference even on decline", () => {
+  it("returns a deterministic provider_reference even on decline", () => {
     const result = adapter.authorizeCardToken(makeRequest({ tokenReference: "tok_declined_FAIL" }));
-    expect(typeof result.provider_reference).toBe("string");
-    expect(result.provider_reference.length).toBeGreaterThan(0);
+    expect(result.provider_reference).toBe("psp_ref_zar_1");
   });
 
-  it("returns a non-empty reason string on decline", () => {
-    const result = adapter.authorizeCardToken(makeRequest({ tokenReference: "tok_nsf_FAIL" })) as PspAuthorizationResult & { reason: unknown };
-    expect(typeof result.reason).toBe("string");
-    expect((result.reason as string).length).toBeGreaterThan(0);
+  it("returns SIMULATED_DECLINE as the reason on decline", () => {
+    const result = adapter.authorizeCardToken(makeRequest({ tokenReference: "tok_nsf_FAIL" })) as PspAuthorizationResult & { reason: string };
+    expect(result.reason).toBe("SIMULATED_DECLINE");
   });
 
   it("echoes the tokenReference on a declined result", () => {
@@ -273,14 +270,23 @@ describe("PspAuthorizationResult shape contract", () => {
   it("status field is exactly 'APPROVED' or 'DECLINED' — no other values", () => {
     const approved = adapter.authorizeCardToken(makeRequest({ tokenReference: "tok_ok" }));
     const declined = adapter.authorizeCardToken(makeRequest({ tokenReference: "tok_FAIL" }));
-    const validStatuses = ["APPROVED", "DECLINED"];
-    expect(validStatuses).toContain(approved.status);
-    expect(validStatuses).toContain(declined.status);
+    expect(approved.status).toBe("APPROVED");
+    expect(declined.status).toBe("DECLINED");
   });
 
   it("provider_reference on approval does not contain any raw card number segment (all-digit run ≥ 13)", () => {
     const result = adapter.authorizeCardToken(makeRequest({ tokenReference: "tok_pci_check" }));
     // Provider reference must not be or contain a 13+-digit all-numeric run
+    expect(/\d{13,}/.test(result.provider_reference)).toBe(false);
+  });
+
+  it("provider_reference does not contain a 13+-digit run even for amounts ≥ 10^12 (e.g. large TZS value)", () => {
+    // 10^12 in minor units — a plausible large TZS amount; embedding this raw would produce a 13-digit run
+    const largeAmount = 1_000_000_000_000;
+    const result = adapter.authorizeCardToken(
+      makeRequest({ tokenReference: "tok_large_amount", amount: largeAmount, currency: "TZS" })
+    );
+    expect(result.status).toBe("APPROVED");
     expect(/\d{13,}/.test(result.provider_reference)).toBe(false);
   });
 });
