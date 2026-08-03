@@ -32,13 +32,13 @@ describe("GET /api/products/:productId — LLD §5.3 contract", () => {
   });
 
   describe("400 for invalid productId format", () => {
-    it("returns HTTP 400 when productId contains invalid characters", async () => {
+    it("returns HTTP 400 when productId is 'INVALID_ID with spaces' (uppercase and spaces)", async () => {
       const res = await request(app)
         .get("/api/products/INVALID_ID%20with%20spaces")
         .expect(400);
 
       expect(res.body.errorCode).toBe("INVALID_PRODUCT_ID");
-      expect(typeof res.body.message).toBe("string");
+      expect(res.body.message).toBe("productId must be a non-empty string.");
     });
   });
 
@@ -58,30 +58,17 @@ describe("GET /api/products/:productId — LLD §5.3 contract", () => {
       expect(body.productId).toBe(PRODUCT_ID);
     });
 
-    it("returns productType as a non-empty string", () => {
-      expect(typeof body.productType).toBe("string");
-      expect((body.productType as string).length).toBeGreaterThan(0);
-    });
-
     it("returns productType = DEVICE for iphone-15-pro", () => {
       expect(body.productType).toBe("DEVICE");
     });
 
     // ── price ────────────────────────────────────────────────────────────────
 
-    it("price is a numeric ZAR value", () => {
-      expect(typeof body.price).toBe("number");
-    });
-
     it("price is R24999 for iphone-15-pro (wireframe value)", () => {
       expect(body.price).toBe(24999);
     });
 
     // ── compatibleOffers ─────────────────────────────────────────────────────
-
-    it("includes compatibleOffers as an array", () => {
-      expect(Array.isArray(body.compatibleOffers)).toBe(true);
-    });
 
     it("compatibleOffers has exactly three plans (wireframe_product_detail)", () => {
       expect((body.compatibleOffers as unknown[]).length).toBe(3);
@@ -191,9 +178,9 @@ describe("GET /api/products/:productId — LLD §5.3 contract", () => {
       expect(typeof req.fiveGCompatible).toBe("boolean");
     });
 
-    it("onboardingRequirements.ricaRequired is a boolean", () => {
+    it("onboardingRequirements.ricaRequired is true for iphone-15-pro", () => {
       const req = body.onboardingRequirements as Record<string, unknown>;
-      expect(typeof req.ricaRequired).toBe("boolean");
+      expect(req.ricaRequired).toBe(true);
     });
 
     it("onboardingRequirements.esimSupported is true for iphone-15-pro", () => {
@@ -208,8 +195,8 @@ describe("GET /api/products/:productId — LLD §5.3 contract", () => {
 
     // ── LLD §5.3 additional fields ───────────────────────────────────────────
 
-    it("includes marketAvailability as an array", () => {
-      expect(Array.isArray(body.marketAvailability)).toBe(true);
+    it("marketAvailability is ['ZA', 'TZ', 'MZ'] for iphone-15-pro", () => {
+      expect(body.marketAvailability).toEqual(["ZA", "TZ", "MZ"]);
     });
 
     it("includes compatibleOffers (plan/bundle attach options as named in LLD)", () => {
