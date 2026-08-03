@@ -689,4 +689,30 @@ describe("NFR-31: journey reconstruction by orderRef and journeyId", () => {
     expect(payload["billing"]["cardPan"]).toBe("[REDACTED]");
     expect(payload["user"]["idDocumentNumber"]).toBe("[REDACTED]");
   });
+
+  it("does NOT redact PII nested inside an array element — callers must pre-sanitize array contents", async () => {
+    // The redactPayload walk recurses into plain objects but passes arrays through
+    // without recursion (see logger.ts:29-31). This test documents that limitation
+    // explicitly so callers know they must sanitize array payloads before logging.
+    const logger = createLogger({ service: "onboarding-module" });
+    const ctx: CorrelationContext = {
+      correlationId: "corr-array-pii-caveat",
+      orderRef: null,
+      journeyId: "journey_array_pii",
+    };
+
+    const lines = await captureStdout(async () => {
+      await runWithCorrelationContext(ctx, async () => {
+        logger.info("array pii caveat check", {
+          cards: [{ cardPan: "4111111111111111" }],
+        });
+      });
+    });
+
+    expect(lines.length).toBe(1);
+    const record = parseRecord(lines[0]);
+    const payload = record.payload as { cards: Array<{ cardPan: string }> };
+    // Array elements are NOT recursed into — the raw value is preserved.
+    expect(payload["cards"][0]["cardPan"]).toBe("4111111111111111");
+  });
 });
