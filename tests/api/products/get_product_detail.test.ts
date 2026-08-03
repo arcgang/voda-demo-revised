@@ -160,6 +160,18 @@ describe("GET /api/products/:productId — LLD §5.3 contract", () => {
       }
     });
 
+    it("recommendedAccessories contain the four seeded accessories with exact ids and prices", () => {
+      const accs = body.recommendedAccessories as Record<string, unknown>[];
+      expect(accs[0].id).toBe("acc-magsafe-charger");
+      expect(accs[0].price).toBe(799);
+      expect(accs[1].id).toBe("acc-clear-case-iphone15");
+      expect(accs[1].price).toBe(349);
+      expect(accs[2].id).toBe("acc-airpods-pro-2");
+      expect(accs[2].price).toBe(5999);
+      expect(accs[3].id).toBe("acc-apple-watch-se");
+      expect(accs[3].price).toBe(6499);
+    });
+
     // ── onboardingRequirements ───────────────────────────────────────────────
 
     it("includes onboardingRequirements as an object", () => {
