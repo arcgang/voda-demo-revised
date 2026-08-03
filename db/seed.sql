@@ -46,11 +46,11 @@ VALUES
 
     ('sim_standard_za',         'ZA', 'SIM',       'Standard SIM',
      0.00,     0.00,  'AVAILABLE',
-     '{}'::jsonb),
+     '{"activationImplications":["kyc_required","delivery_required"],"compatiblePlanIds":["plan_unlimited_20gb","plan_red_premium"]}'::jsonb),
 
     ('esim_za',                 'ZA', 'ESIM',      'eSIM',
      0.00,     0.00,  'AVAILABLE',
-     '{"onboardingRequired":true}'::jsonb),
+     '{"onboardingRequired":true,"activationImplications":["kyc_required","esim_only"],"compatiblePlanIds":["plan_unlimited_20gb","plan_red_premium"]}'::jsonb),
 
     ('acc_case_iphone15',       'ZA', 'ACCESSORY', 'iPhone 15 Clear Case',
      299.00,   0.00,  'AVAILABLE',
@@ -74,7 +74,7 @@ VALUES
 
     ('sim_standard_tz',         'TZ', 'SIM',    'Standard SIM',
      0.00, 0.00, 'AVAILABLE',
-     '{}'::jsonb)
+     '{"activationImplications":["kyc_required","delivery_required"],"compatiblePlanIds":["plan_basic_tz"]}'::jsonb)
 ON CONFLICT (product_id) DO NOTHING;
 
 -- -------------------------
@@ -94,5 +94,5 @@ VALUES
 
     ('sim_standard_mz',         'MZ', 'SIM',    'Standard SIM',
      0.00, 0.00, 'AVAILABLE',
-     '{}'::jsonb)
+     '{"activationImplications":["kyc_required","delivery_required"],"compatiblePlanIds":["plan_basic_mz"]}'::jsonb)
 ON CONFLICT (product_id) DO NOTHING;

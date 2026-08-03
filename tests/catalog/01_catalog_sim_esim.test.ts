@@ -1,0 +1,338 @@
+/**
+ * Acceptance tests: GET /api/markets/{marketCode}/catalog with category=sim
+ * and category=esim returns only the matching products for the requested market,
+ * and never returns products whose availableInMarket is false for that market.
+ *
+ * Acceptance criteria covered:
+ *   - The /sim-onboarding route can use GET /api/markets/{marketCode}/catalog
+ *     with category=sim or category=esim to populate SIM/eSIM offer selection.
+ *   - Only products available in the selected market are returned; unavailable
+ *     offers are absent from the response (hidden, not greyed out).
+ *
+ * These tests hit the live HTTP server started by the test suite.  They are
+ * RED today because the API route does not exist yet.
+ */
+
+import * as http from "http";
+import * as path from "path";
+import * as fs from "fs/promises";
+import { Client } from "pg";
+import { getClient } from "../migration/helpers";
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+const API_BASE_URL =
+  process.env.API_BASE_URL || "http://localhost:3001";
+
+async function get(urlPath: string): Promise<{ status: number; body: unknown }> {
+  return new Promise((resolve, reject) => {
+    const url = new URL(urlPath, API_BASE_URL);
+    http.get(url.toString(), (res) => {
+      let raw = "";
+      res.on("data", (chunk: string) => { raw += chunk; });
+      res.on("end", () => {
+        let body: unknown;
+        try { body = JSON.parse(raw); } catch { body = raw; }
+        resolve({ status: res.statusCode ?? 0, body });
+      });
+      res.on("error", reject);
+    }).on("error", reject);
+  });
+}
+
+type Product = {
+  id: string;
+  name: string;
+  category: string;
+  price: number | { onceOff?: number; recurring?: number };
+  activationImplications: string[];
+  compatiblePlanIds: string[];
+  availableInMarket: boolean;
+};
+
+type CatalogResponse = {
+  products: Product[];
+};
+
+function isCatalogResponse(val: unknown): val is CatalogResponse {
+  return (
+    typeof val === "object" &&
+    val !== null &&
+    "products" in val &&
+    Array.isArray((val as CatalogResponse).products)
+  );
+}
+
+// ---------------------------------------------------------------------------
+// DB bootstrap: run migration + seed before tests so the handler has data.
+// ---------------------------------------------------------------------------
+
+async function findSql(candidates: string[]): Promise<string> {
+  for (const rel of candidates) {
+    const abs = path.resolve(process.cwd(), rel);
+    try {
+      return await fs.readFile(abs, "utf8");
+    } catch {
+      // not found — try next
+    }
+  }
+  throw new Error(`No SQL file found among: ${candidates.join(", ")}`);
+}
+
+let dbClient: Client;
+
+beforeAll(async () => {
+  dbClient = await getClient();
+
+  const migrationSql = await findSql([
+    "db/migration.sql",
+    "db/migrate.sql",
+    "db/migrations/001_init.sql",
+    "db/migrations/V1__init.sql",
+    "db/schema.sql",
+  ]);
+  await dbClient.query(migrationSql);
+
+  const seedSql = await findSql([
+    "db/seed.sql",
+    "db/seeds/markets.sql",
+    "db/seeds/seed.sql",
+  ]);
+  await dbClient.query(seedSql);
+}, 30_000);
+
+afterAll(async () => {
+  await dbClient.end();
+});
+
+// ---------------------------------------------------------------------------
+// Suite 1: category=sim
+// ---------------------------------------------------------------------------
+
+describe("GET /api/markets/{marketCode}/catalog?category=sim", () => {
+  it("returns HTTP 200 for a known market (ZA)", async () => {
+    const { status } = await get("/api/markets/ZA/catalog?category=sim");
+    expect(status).toBe(200);
+  });
+
+  it("returns a response body with a top-level `products` array", async () => {
+    const { body } = await get("/api/markets/ZA/catalog?category=sim");
+    expect(isCatalogResponse(body)).toBe(true);
+  });
+
+  it("returns at least one SIM product for the ZA market", async () => {
+    const { body } = await get("/api/markets/ZA/catalog?category=sim");
+    expect(isCatalogResponse(body)).toBe(true);
+    const catalog = body as CatalogResponse;
+    expect(catalog.products.length).toBeGreaterThan(0);
+  });
+
+  it("returns only products whose category is 'sim' — no devices, plans, or eSIMs included", async () => {
+    const { body } = await get("/api/markets/ZA/catalog?category=sim");
+    expect(isCatalogResponse(body)).toBe(true);
+    const catalog = body as CatalogResponse;
+    const nonSim = catalog.products.filter(
+      (p) => p.category.toLowerCase() !== "sim"
+    );
+    expect(nonSim).toHaveLength(0);
+  });
+
+  it("every returned SIM product has the required fields: id, name, category, price, activationImplications, compatiblePlanIds, availableInMarket", async () => {
+    const { body } = await get("/api/markets/ZA/catalog?category=sim");
+    expect(isCatalogResponse(body)).toBe(true);
+    const catalog = body as CatalogResponse;
+    for (const p of catalog.products) {
+      expect(typeof p.id).toBe("string");
+      expect(typeof p.name).toBe("string");
+      expect(typeof p.category).toBe("string");
+      expect(p.price).toBeDefined();
+      expect(Array.isArray(p.activationImplications)).toBe(true);
+      expect(Array.isArray(p.compatiblePlanIds)).toBe(true);
+      expect(typeof p.availableInMarket).toBe("boolean");
+    }
+  });
+
+  it("never returns a product whose availableInMarket is false", async () => {
+    const { body } = await get("/api/markets/ZA/catalog?category=sim");
+    expect(isCatalogResponse(body)).toBe(true);
+    const catalog = body as CatalogResponse;
+    const unavailable = catalog.products.filter((p) => !p.availableInMarket);
+    expect(unavailable).toHaveLength(0);
+  });
+
+  it("activationImplications values are restricted to the allowed set", async () => {
+    const ALLOWED = new Set(["kyc_required", "esim_only", "delivery_required"]);
+    const { body } = await get("/api/markets/ZA/catalog?category=sim");
+    expect(isCatalogResponse(body)).toBe(true);
+    const catalog = body as CatalogResponse;
+    for (const p of catalog.products) {
+      for (const implication of p.activationImplications) {
+        expect(ALLOWED.has(implication)).toBe(true);
+      }
+    }
+  });
+
+  it("returns only the seeded SIM product for ZA (sim_standard_za)", async () => {
+    const { body } = await get("/api/markets/ZA/catalog?category=sim");
+    expect(isCatalogResponse(body)).toBe(true);
+    const catalog = body as CatalogResponse;
+    const ids = catalog.products.map((p) => p.id);
+    expect(ids).toContain("sim_standard_za");
+  });
+
+  it("does not return TZ-market SIM products when querying ZA", async () => {
+    const { body } = await get("/api/markets/ZA/catalog?category=sim");
+    expect(isCatalogResponse(body)).toBe(true);
+    const catalog = body as CatalogResponse;
+    const ids = catalog.products.map((p) => p.id);
+    expect(ids).not.toContain("sim_standard_tz");
+  });
+
+  it("returns the TZ-market SIM product when querying TZ", async () => {
+    const { body } = await get("/api/markets/TZ/catalog?category=sim");
+    expect(isCatalogResponse(body)).toBe(true);
+    const catalog = body as CatalogResponse;
+    const ids = catalog.products.map((p) => p.id);
+    expect(ids).toContain("sim_standard_tz");
+  });
+
+  it("returns HTTP 404 for an unknown market code", async () => {
+    const { status } = await get("/api/markets/XX/catalog?category=sim");
+    expect(status).toBe(404);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Suite 2: category=esim
+// ---------------------------------------------------------------------------
+
+describe("GET /api/markets/{marketCode}/catalog?category=esim", () => {
+  it("returns HTTP 200 for a known market (ZA)", async () => {
+    const { status } = await get("/api/markets/ZA/catalog?category=esim");
+    expect(status).toBe(200);
+  });
+
+  it("returns a response body with a top-level `products` array", async () => {
+    const { body } = await get("/api/markets/ZA/catalog?category=esim");
+    expect(isCatalogResponse(body)).toBe(true);
+  });
+
+  it("returns at least one eSIM product for the ZA market", async () => {
+    const { body } = await get("/api/markets/ZA/catalog?category=esim");
+    expect(isCatalogResponse(body)).toBe(true);
+    const catalog = body as CatalogResponse;
+    expect(catalog.products.length).toBeGreaterThan(0);
+  });
+
+  it("returns only products whose category is 'esim' — no devices, plans, or SIMs included", async () => {
+    const { body } = await get("/api/markets/ZA/catalog?category=esim");
+    expect(isCatalogResponse(body)).toBe(true);
+    const catalog = body as CatalogResponse;
+    const nonEsim = catalog.products.filter(
+      (p) => p.category.toLowerCase() !== "esim"
+    );
+    expect(nonEsim).toHaveLength(0);
+  });
+
+  it("every returned eSIM product has the required fields: id, name, category, price, activationImplications, compatiblePlanIds, availableInMarket", async () => {
+    const { body } = await get("/api/markets/ZA/catalog?category=esim");
+    expect(isCatalogResponse(body)).toBe(true);
+    const catalog = body as CatalogResponse;
+    for (const p of catalog.products) {
+      expect(typeof p.id).toBe("string");
+      expect(typeof p.name).toBe("string");
+      expect(typeof p.category).toBe("string");
+      expect(p.price).toBeDefined();
+      expect(Array.isArray(p.activationImplications)).toBe(true);
+      expect(Array.isArray(p.compatiblePlanIds)).toBe(true);
+      expect(typeof p.availableInMarket).toBe("boolean");
+    }
+  });
+
+  it("never returns a product whose availableInMarket is false", async () => {
+    const { body } = await get("/api/markets/ZA/catalog?category=esim");
+    expect(isCatalogResponse(body)).toBe(true);
+    const catalog = body as CatalogResponse;
+    const unavailable = catalog.products.filter((p) => !p.availableInMarket);
+    expect(unavailable).toHaveLength(0);
+  });
+
+  it("activationImplications values are restricted to the allowed set", async () => {
+    const ALLOWED = new Set(["kyc_required", "esim_only", "delivery_required"]);
+    const { body } = await get("/api/markets/ZA/catalog?category=esim");
+    expect(isCatalogResponse(body)).toBe(true);
+    const catalog = body as CatalogResponse;
+    for (const p of catalog.products) {
+      for (const implication of p.activationImplications) {
+        expect(ALLOWED.has(implication)).toBe(true);
+      }
+    }
+  });
+
+  it("returns only the seeded eSIM product for ZA (esim_za)", async () => {
+    const { body } = await get("/api/markets/ZA/catalog?category=esim");
+    expect(isCatalogResponse(body)).toBe(true);
+    const catalog = body as CatalogResponse;
+    const ids = catalog.products.map((p) => p.id);
+    expect(ids).toContain("esim_za");
+  });
+
+  it("does not return SIM products when querying category=esim", async () => {
+    const { body } = await get("/api/markets/ZA/catalog?category=esim");
+    expect(isCatalogResponse(body)).toBe(true);
+    const catalog = body as CatalogResponse;
+    const ids = catalog.products.map((p) => p.id);
+    expect(ids).not.toContain("sim_standard_za");
+  });
+
+  it("returns HTTP 404 for an unknown market code", async () => {
+    const { status } = await get("/api/markets/XX/catalog?category=esim");
+    expect(status).toBe(404);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Suite 3: market isolation — unavailable products are absent, not hidden
+// ---------------------------------------------------------------------------
+
+describe("GET /api/markets/{marketCode}/catalog — market isolation", () => {
+  it("MZ market has no eSIM product in the seed data, so category=esim returns an empty products array", async () => {
+    const { body } = await get("/api/markets/MZ/catalog?category=esim");
+    expect(isCatalogResponse(body)).toBe(true);
+    const catalog = body as CatalogResponse;
+    // MZ seed has no ESIM product — the array must be empty, not contain a hidden entry
+    expect(catalog.products).toHaveLength(0);
+  });
+
+  it("a product seeded with availability_status='UNAVAILABLE' for a market is absent from the catalog response", async () => {
+    // Insert an unavailable eSIM product for ZA and confirm it is not returned.
+    await dbClient.query(`
+      INSERT INTO product_cache
+        (product_id, market_code, product_type, name,
+         price_once_off, price_recurring, availability_status, metadata_json)
+      VALUES
+        ('esim_za_unavailable', 'ZA', 'ESIM', 'Unavailable eSIM',
+         0.00, 0.00, 'UNAVAILABLE', '{"availableInMarket":false}'::jsonb)
+      ON CONFLICT (product_id) DO NOTHING
+    `);
+
+    const { body } = await get("/api/markets/ZA/catalog?category=esim");
+    expect(isCatalogResponse(body)).toBe(true);
+    const catalog = body as CatalogResponse;
+    const ids = catalog.products.map((p) => p.id);
+    expect(ids).not.toContain("esim_za_unavailable");
+  });
+
+  it("the ZA catalog category=sim contains exactly the seeded ZA SIM products (no cross-market leakage)", async () => {
+    const { body } = await get("/api/markets/ZA/catalog?category=sim");
+    expect(isCatalogResponse(body)).toBe(true);
+    const catalog = body as CatalogResponse;
+    // All returned products must belong to ZA
+    for (const p of catalog.products) {
+      // The product ID must be one of the ZA-seeded SIM products
+      expect(["sim_standard_za"]).toContain(p.id);
+    }
+  });
+});
