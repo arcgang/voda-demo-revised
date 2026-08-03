@@ -470,9 +470,8 @@ describe("GET /api/products/:productId/bundle-options — 200 happy path (ZA dev
 
   // ── activationFee ──────────────────────────────────────────────────────────
 
-  it("activationFee is a non-negative number", () => {
-    expect(typeof parsed.activationFee).toBe("number");
-    expect(parsed.activationFee as number).toBeGreaterThanOrEqual(0);
+  it("activationFee is 149 for market_code=ZA", () => {
+    expect(parsed.activationFee).toBe(149);
   });
 });
 

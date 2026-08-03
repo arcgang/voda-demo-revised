@@ -1,12 +1,12 @@
 import * as http from "http";
-import { URL } from "url";
 import { getPool } from "../../db";
 import { MarketContextService } from "../../market/marketContextService";
+import { resolveMarketCode } from "../../middleware/resolveMarket";
 import { sendJson } from "../../utils/http";
 
 const marketContextService = new MarketContextService();
 
-// Demo: fixed activation fee seeded per market (ZAR).
+// Demo: fixed activation fee seeded per market.
 const ACTIVATION_FEE_BY_MARKET: Record<string, number> = {
   ZA: 149.0,
   TZ: 2000.0,
@@ -29,23 +29,13 @@ interface ProductCacheRow {
   metadata_json: Record<string, unknown>;
 }
 
-function resolveMarketCode(req: http.IncomingMessage): string | null {
-  const reqUrl = new URL(req.url ?? "/", "http://localhost");
-  const fromQuery = reqUrl.searchParams.get("market_code");
-  if (fromQuery) return fromQuery;
-  const fromHeader = req.headers["x-market-code"];
-  if (typeof fromHeader === "string" && fromHeader.length > 0)
-    return fromHeader;
-  return null;
-}
-
 export async function handleBundleOptionsRequest(
   req: http.IncomingMessage,
   res: http.ServerResponse,
   productId: string
 ): Promise<void> {
-  // Validate productId is non-empty (routing guarantees a segment, but guard anyway).
-  if (!productId || productId.trim().length === 0) {
+  // Guard against a whitespace-only URL-encoded segment (e.g. %20).
+  if (productId.trim().length === 0) {
     sendJson(res, 400, {
       errorCode: "INVALID_PRODUCT_ID",
       message: "productId must not be empty.",
@@ -113,7 +103,8 @@ export async function handleBundleOptionsRequest(
     `SELECT product_id, name, price_recurring, metadata_json
      FROM product_cache
      WHERE market_code = $1 AND product_type = 'PLAN'
-     ORDER BY price_recurring ASC, product_id ASC`,
+     ORDER BY price_recurring ASC, product_id ASC
+     LIMIT 100`,
     [marketCode]
   );
 
@@ -124,7 +115,8 @@ export async function handleBundleOptionsRequest(
      WHERE market_code = $1
        AND product_type IN ('BUNDLES', 'ACCESSORY')
        AND price_recurring > 0
-     ORDER BY price_recurring ASC, product_id ASC`,
+     ORDER BY price_recurring ASC, product_id ASC
+     LIMIT 100`,
     [marketCode]
   );
 
