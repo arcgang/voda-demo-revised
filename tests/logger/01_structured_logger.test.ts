@@ -505,7 +505,7 @@ describe("getCorrelationContext", () => {
     const ctx = getCorrelationContext();
     // Accept undefined or null — the important thing is it does not throw and
     // does not return an object from a prior request.
-    expect(ctx == null || typeof ctx === "object").toBe(true);
+    expect(ctx).toBeUndefined();
   });
 
   it("returns the exact context object set by runWithCorrelationContext", async () => {
