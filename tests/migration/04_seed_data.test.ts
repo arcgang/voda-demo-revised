@@ -44,6 +44,8 @@ interface ProductRow {
 describe("Seed: market_config rows", () => {
   let client: Client;
   let markets: MarketRow[];
+  let za: MarketRow | undefined;
+  let ke: MarketRow | undefined;
 
   beforeAll(async () => {
     client = await getClient();
@@ -60,6 +62,12 @@ describe("Seed: market_config rows", () => {
        ORDER BY market_code`
     );
     markets = result.rows;
+
+    za = markets.find((m) => m.market_code === "ZA");
+    if (!za) throw new Error("ZA market not found in market_config after seed");
+
+    ke = markets.find((m) => m.market_code === "KE");
+    if (!ke) throw new Error("KE market not found in market_config after seed");
   });
 
   afterAll(async () => {
@@ -75,33 +83,27 @@ describe("Seed: market_config rows", () => {
   // -------------------------------------------------------------------------
 
   it("seeds South Africa (ZA) market", () => {
-    const za = markets.find((m) => m.market_code === "ZA");
     expect(za).toBeDefined();
   });
 
   it("ZA has currency_code ZAR", () => {
-    const za = markets.find((m) => m.market_code === "ZA")!;
-    expect(za.currency_code).toBe("ZAR");
+    expect(za?.currency_code).toBe("ZAR");
   });
 
   it("ZA has locale_code en-ZA", () => {
-    const za = markets.find((m) => m.market_code === "ZA")!;
-    expect(za.locale_code).toBe("en-ZA");
+    expect(za?.locale_code).toBe("en-ZA");
   });
 
   it("ZA has tax_label 'VAT 15%'", () => {
-    const za = markets.find((m) => m.market_code === "ZA")!;
-    expect(za.tax_label).toBe("VAT 15%");
+    expect(za?.tax_label).toBe("VAT 15%");
   });
 
   it("ZA has mobile_money_enabled = true", () => {
-    const za = markets.find((m) => m.market_code === "ZA")!;
-    expect(za.mobile_money_enabled).toBe(true);
+    expect(za?.mobile_money_enabled).toBe(true);
   });
 
   it("ZA has lite_mode_default = false", () => {
-    const za = markets.find((m) => m.market_code === "ZA")!;
-    expect(za.lite_mode_default).toBe(false);
+    expect(za?.lite_mode_default).toBe(false);
   });
 
   // -------------------------------------------------------------------------
@@ -109,33 +111,27 @@ describe("Seed: market_config rows", () => {
   // -------------------------------------------------------------------------
 
   it("seeds Kenya (KE) as an additional market", () => {
-    const ke = markets.find((m) => m.market_code === "KE");
     expect(ke).toBeDefined();
   });
 
   it("KE has currency_code KES", () => {
-    const ke = markets.find((m) => m.market_code === "KE")!;
-    expect(ke.currency_code).toBe("KES");
+    expect(ke?.currency_code).toBe("KES");
   });
 
   it("KE has locale_code en-KE", () => {
-    const ke = markets.find((m) => m.market_code === "KE")!;
-    expect(ke.locale_code).toBe("en-KE");
+    expect(ke?.locale_code).toBe("en-KE");
   });
 
   it("KE has tax_label 'VAT 16%'", () => {
-    const ke = markets.find((m) => m.market_code === "KE")!;
-    expect(ke.tax_label).toBe("VAT 16%");
+    expect(ke?.tax_label).toBe("VAT 16%");
   });
 
   it("KE has mobile_money_enabled = true", () => {
-    const ke = markets.find((m) => m.market_code === "KE")!;
-    expect(ke.mobile_money_enabled).toBe(true);
+    expect(ke?.mobile_money_enabled).toBe(true);
   });
 
   it("KE has lite_mode_default = true", () => {
-    const ke = markets.find((m) => m.market_code === "KE")!;
-    expect(ke.lite_mode_default).toBe(true);
+    expect(ke?.lite_mode_default).toBe(true);
   });
 });
 
