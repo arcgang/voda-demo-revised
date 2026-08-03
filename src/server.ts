@@ -5,10 +5,10 @@ import { handleGetOrder } from "./api/orders/orderHandler";
 const ORDER_RE = /^\/api\/orders\/([^/]+)\/?$/;
 
 const requestHandler: http.RequestListener = (req, res) => {
-  const url = req.url ?? "/";
+  const rawUrl = (req.url ?? "/").split("?")[0];
   const method = req.method ?? "GET";
 
-  const orderMatch = ORDER_RE.exec(url);
+  const orderMatch = ORDER_RE.exec(rawUrl);
   if (orderMatch && method === "GET") {
     const orderId = decodeURIComponent(orderMatch[1]);
     handleGetOrder(req, res, orderId).catch((err: unknown) => {

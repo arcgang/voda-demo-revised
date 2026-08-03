@@ -149,6 +149,17 @@ VALUES
      1, 0.00, 799.00)
 ON CONFLICT (order_item_id) DO NOTHING;
 
+INSERT INTO activation_status
+    (activation_status_id, order_id, activation_state,
+     esim_reference, esim_qr_payload, milestone_payload_json)
+VALUES
+    ('b1000000-0000-0000-0000-000000003001',
+     'f0000000-0000-0000-0000-000000003001',
+     'READY_FOR_ACTIVATION',
+     NULL, NULL,
+     '[{"milestone":"PAYMENT_CONFIRMED","status":"SUCCESS"}]'::jsonb)
+ON CONFLICT (activation_status_id) DO NOTHING;
+
 -- =============================================================================
 -- Demo order: ORD-3002 (eSIM, ESIM_ISSUED)
 -- =============================================================================

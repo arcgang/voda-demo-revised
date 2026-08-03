@@ -500,6 +500,154 @@ describe(`GET /api/orders/:orderId — esimInstructions populated when activatio
 });
 
 // ---------------------------------------------------------------------------
+// esimInstructions — non-null when activation_state = 'ACTIVE'
+// ---------------------------------------------------------------------------
+
+describe(`GET /api/orders/:orderId — esimInstructions populated when activation_state = 'ACTIVE'`, () => {
+  const ACTIVE_SESSION_ID = "a0000000-0000-0000-0000-000000000004";
+  const ACTIVE_CART_ID = "b0000000-0000-0000-0000-000000000004";
+  const ACTIVE_ORDER_ID = "c0000000-0000-0000-0000-000000000004";
+
+  beforeAll(async () => {
+    await seedClient.query(
+      `INSERT INTO customer_session
+         (session_id, customer_id, is_authenticated, market_code, expires_at)
+       VALUES ($1, 'cust_active_004', TRUE, 'ZA', NOW() + INTERVAL '1 year')
+       ON CONFLICT (session_id) DO NOTHING`,
+      [ACTIVE_SESSION_ID]
+    );
+
+    await seedClient.query(
+      `INSERT INTO cart
+         (cart_id, session_id, market_code, status, currency_code,
+          once_off_subtotal, recurring_subtotal, tax_amount, credit_amount, payable_now)
+       VALUES ($1, $2, 'ZA', 'CHECKED_OUT', 'ZAR', 0.00, 0.00, 0.00, 0.00, 0.00)
+       ON CONFLICT (cart_id) DO NOTHING`,
+      [ACTIVE_CART_ID, ACTIVE_SESSION_ID]
+    );
+
+    await seedClient.query(
+      `INSERT INTO shop_order
+         (order_id, cart_id, session_id, customer_id, market_code,
+          external_order_reference, order_status, payment_status,
+          verification_status, activation_status, total_amount, currency_code)
+       VALUES ($1, $2, $3, 'cust_active_004', 'ZA', 'ORD-4004',
+               'COMPLETED', 'SUCCESS', 'COMPLETED', 'ACTIVE',
+               0.00, 'ZAR')
+       ON CONFLICT (order_id) DO NOTHING`,
+      [ACTIVE_ORDER_ID, ACTIVE_CART_ID, ACTIVE_SESSION_ID]
+    );
+
+    await seedClient.query(
+      `INSERT INTO activation_status
+         (activation_status_id, order_id, activation_state,
+          esim_reference, esim_qr_payload, milestone_payload_json)
+       VALUES (gen_random_uuid(), $1, 'ACTIVE',
+               'esim_ref_active_004', 'LPA:1$smdp.example.com$ACTIVE_CODE_004',
+               '[{"milestone":"ACTIVE","status":"SUCCESS"}]'::jsonb)
+       ON CONFLICT DO NOTHING`,
+      [ACTIVE_ORDER_ID]
+    );
+  });
+
+  it("returns esimInstructions as a non-null object when activation_state = 'ACTIVE'", async () => {
+    const res = await httpGet(`${baseUrl}/api/orders/${ACTIVE_ORDER_ID}`);
+    expect(res.statusCode).toBe(200);
+    const body = JSON.parse(res.body) as Record<string, unknown>;
+    expect(body.esimInstructions).not.toBeNull();
+    expect(typeof body.esimInstructions).toBe("object");
+  });
+
+  it("esimInstructions.qrPayload is 'LPA:1$smdp.example.com$ACTIVE_CODE_004' when activation_state = 'ACTIVE'", async () => {
+    const res = await httpGet(`${baseUrl}/api/orders/${ACTIVE_ORDER_ID}`);
+    const body = JSON.parse(res.body) as Record<string, unknown>;
+    const esim = body.esimInstructions as Record<string, unknown>;
+    expect(esim.qrPayload).toBe("LPA:1$smdp.example.com$ACTIVE_CODE_004");
+  });
+
+  it("esimInstructions.reference is 'esim_ref_active_004' when activation_state = 'ACTIVE'", async () => {
+    const res = await httpGet(`${baseUrl}/api/orders/${ACTIVE_ORDER_ID}`);
+    const body = JSON.parse(res.body) as Record<string, unknown>;
+    const esim = body.esimInstructions as Record<string, unknown>;
+    expect(esim.reference).toBe("esim_ref_active_004");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// esimInstructions — non-null when activation_state = 'COMPLETED'
+// ---------------------------------------------------------------------------
+
+describe(`GET /api/orders/:orderId — esimInstructions populated when activation_state = 'COMPLETED'`, () => {
+  const COMPLETED_SESSION_ID = "a0000000-0000-0000-0000-000000000005";
+  const COMPLETED_CART_ID = "b0000000-0000-0000-0000-000000000005";
+  const COMPLETED_ORDER_ID = "c0000000-0000-0000-0000-000000000005";
+
+  beforeAll(async () => {
+    await seedClient.query(
+      `INSERT INTO customer_session
+         (session_id, customer_id, is_authenticated, market_code, expires_at)
+       VALUES ($1, 'cust_completed_005', TRUE, 'ZA', NOW() + INTERVAL '1 year')
+       ON CONFLICT (session_id) DO NOTHING`,
+      [COMPLETED_SESSION_ID]
+    );
+
+    await seedClient.query(
+      `INSERT INTO cart
+         (cart_id, session_id, market_code, status, currency_code,
+          once_off_subtotal, recurring_subtotal, tax_amount, credit_amount, payable_now)
+       VALUES ($1, $2, 'ZA', 'CHECKED_OUT', 'ZAR', 0.00, 0.00, 0.00, 0.00, 0.00)
+       ON CONFLICT (cart_id) DO NOTHING`,
+      [COMPLETED_CART_ID, COMPLETED_SESSION_ID]
+    );
+
+    await seedClient.query(
+      `INSERT INTO shop_order
+         (order_id, cart_id, session_id, customer_id, market_code,
+          external_order_reference, order_status, payment_status,
+          verification_status, activation_status, total_amount, currency_code)
+       VALUES ($1, $2, $3, 'cust_completed_005', 'ZA', 'ORD-5005',
+               'COMPLETED', 'SUCCESS', 'COMPLETED', 'COMPLETED',
+               0.00, 'ZAR')
+       ON CONFLICT (order_id) DO NOTHING`,
+      [COMPLETED_ORDER_ID, COMPLETED_CART_ID, COMPLETED_SESSION_ID]
+    );
+
+    await seedClient.query(
+      `INSERT INTO activation_status
+         (activation_status_id, order_id, activation_state,
+          esim_reference, esim_qr_payload, milestone_payload_json)
+       VALUES (gen_random_uuid(), $1, 'COMPLETED',
+               'esim_ref_completed_005', 'LPA:1$smdp.example.com$COMPLETED_CODE_005',
+               '[{"milestone":"COMPLETED","status":"SUCCESS"}]'::jsonb)
+       ON CONFLICT DO NOTHING`,
+      [COMPLETED_ORDER_ID]
+    );
+  });
+
+  it("returns esimInstructions as a non-null object when activation_state = 'COMPLETED'", async () => {
+    const res = await httpGet(`${baseUrl}/api/orders/${COMPLETED_ORDER_ID}`);
+    expect(res.statusCode).toBe(200);
+    const body = JSON.parse(res.body) as Record<string, unknown>;
+    expect(body.esimInstructions).not.toBeNull();
+    expect(typeof body.esimInstructions).toBe("object");
+  });
+
+  it("esimInstructions.qrPayload is 'LPA:1$smdp.example.com$COMPLETED_CODE_005' when activation_state = 'COMPLETED'", async () => {
+    const res = await httpGet(`${baseUrl}/api/orders/${COMPLETED_ORDER_ID}`);
+    const body = JSON.parse(res.body) as Record<string, unknown>;
+    const esim = body.esimInstructions as Record<string, unknown>;
+    expect(esim.qrPayload).toBe("LPA:1$smdp.example.com$COMPLETED_CODE_005");
+  });
+
+  it("esimInstructions.reference is 'esim_ref_completed_005' when activation_state = 'COMPLETED'", async () => {
+    const res = await httpGet(`${baseUrl}/api/orders/${COMPLETED_ORDER_ID}`);
+    const body = JSON.parse(res.body) as Record<string, unknown>;
+    const esim = body.esimInstructions as Record<string, unknown>;
+    expect(esim.reference).toBe("esim_ref_completed_005");
+  });
+});
+
+// ---------------------------------------------------------------------------
 // Error envelope shape
 // ---------------------------------------------------------------------------
 
@@ -515,6 +663,21 @@ describe("GET /api/orders/:orderId — error envelope contract", () => {
     expect(typeof body.message).toBe("string");
     // Must NOT leak stack traces or SQL fragments
     expect(res.body).not.toMatch(/at Object\.|at async|\.sql|SELECT|FROM/i);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Query-string stripping: orderId must not include ?key=value
+// ---------------------------------------------------------------------------
+
+describe("GET /api/orders/:orderId — query-string stripping", () => {
+  it("returns 200 for a valid orderId with an appended query string '?foo=bar'", async () => {
+    const res = await httpGet(
+      `${baseUrl}/api/orders/${DEMO_ORDER_ID}?foo=bar`
+    );
+    expect(res.statusCode).toBe(200);
+    const body = JSON.parse(res.body) as Record<string, unknown>;
+    expect(body.orderStatus).toBe("PAYMENT_CONFIRMED");
   });
 });
 

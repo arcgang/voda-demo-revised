@@ -94,6 +94,9 @@ export async function handleGetOrder(
       payment_status: string;
       verification_status: string | null;
       activation_status: string | null;
+      total_amount: string;
+      currency_code: string;
+      customer_id: string | null;
       created_at: Date;
       activation_state: string | null;
       esim_reference: string | null;
@@ -105,6 +108,9 @@ export async function handleGetOrder(
          so.payment_status,
          so.verification_status,
          so.activation_status,
+         so.total_amount,
+         so.currency_code,
+         so.customer_id,
          so.created_at,
          act.activation_state,
          act.esim_reference,
