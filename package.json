@@ -4,7 +4,8 @@
   "private": true,
   "scripts": {
     "test": "jest",
-    "test:migration": "jest tests/migration --runInBand --forceExit"
+    "test:migration": "jest tests/migration --runInBand --forceExit",
+    "db:seed": "psql $DATABASE_URL -f db/seed.sql"
   },
   "dependencies": {
     "pg": "^8.13.0"
