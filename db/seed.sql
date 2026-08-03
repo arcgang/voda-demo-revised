@@ -96,3 +96,114 @@ VALUES
      0.00, 0.00, 'AVAILABLE',
      '{}'::jsonb)
 ON CONFLICT (product_id) DO NOTHING;
+
+-- =============================================================================
+-- Demo order: ORD-3001 (device + plan, payment confirmed, no eSIM)
+-- Fixed UUIDs allow repeatable demo rehearsal without guessing IDs.
+-- =============================================================================
+
+INSERT INTO customer_session
+    (session_id, customer_id, is_authenticated, market_code, expires_at)
+VALUES
+    ('d0000000-0000-0000-0000-000000003001',
+     'cust_demo_3001', TRUE, 'ZA',
+     '2099-12-31T23:59:59Z')
+ON CONFLICT (session_id) DO NOTHING;
+
+INSERT INTO cart
+    (cart_id, session_id, market_code, status, currency_code,
+     once_off_subtotal, recurring_subtotal, tax_amount, credit_amount, payable_now)
+VALUES
+    ('e0000000-0000-0000-0000-000000003001',
+     'd0000000-0000-0000-0000-000000003001',
+     'ZA', 'CHECKED_OUT', 'ZAR',
+     18999.00, 799.00, 2478.13, 0.00, 21477.13)
+ON CONFLICT (cart_id) DO NOTHING;
+
+INSERT INTO shop_order
+    (order_id, cart_id, session_id, customer_id, market_code,
+     external_order_reference, order_status, payment_status,
+     verification_status, activation_status, total_amount, currency_code)
+VALUES
+    ('f0000000-0000-0000-0000-000000003001',
+     'e0000000-0000-0000-0000-000000003001',
+     'd0000000-0000-0000-0000-000000003001',
+     'cust_demo_3001', 'ZA',
+     'ORD-3001',
+     'PAYMENT_CONFIRMED', 'SUCCESS',
+     'PENDING_REVIEW', NULL,
+     21477.13, 'ZAR')
+ON CONFLICT (order_id) DO NOTHING;
+
+INSERT INTO order_item
+    (order_item_id, order_id, line_type, product_id, display_name,
+     quantity, once_off_amount, recurring_amount)
+VALUES
+    ('a1000000-0000-0000-0000-000000003001',
+     'f0000000-0000-0000-0000-000000003001',
+     'DEVICE', 'prod_device_iphone15', 'iPhone 15',
+     1, 18999.00, 0.00),
+    ('a2000000-0000-0000-0000-000000003001',
+     'f0000000-0000-0000-0000-000000003001',
+     'PLAN', 'plan_unlimited_20gb', 'Unlimited 20GB',
+     1, 0.00, 799.00)
+ON CONFLICT (order_item_id) DO NOTHING;
+
+-- =============================================================================
+-- Demo order: ORD-3002 (eSIM, ESIM_ISSUED)
+-- =============================================================================
+
+INSERT INTO customer_session
+    (session_id, customer_id, is_authenticated, market_code, expires_at)
+VALUES
+    ('d0000000-0000-0000-0000-000000003002',
+     'cust_demo_3002', TRUE, 'ZA',
+     '2099-12-31T23:59:59Z')
+ON CONFLICT (session_id) DO NOTHING;
+
+INSERT INTO cart
+    (cart_id, session_id, market_code, status, currency_code,
+     once_off_subtotal, recurring_subtotal, tax_amount, credit_amount, payable_now)
+VALUES
+    ('e0000000-0000-0000-0000-000000003002',
+     'd0000000-0000-0000-0000-000000003002',
+     'ZA', 'CHECKED_OUT', 'ZAR',
+     0.00, 0.00, 0.00, 0.00, 0.00)
+ON CONFLICT (cart_id) DO NOTHING;
+
+INSERT INTO shop_order
+    (order_id, cart_id, session_id, customer_id, market_code,
+     external_order_reference, order_status, payment_status,
+     verification_status, activation_status, total_amount, currency_code)
+VALUES
+    ('f0000000-0000-0000-0000-000000003002',
+     'e0000000-0000-0000-0000-000000003002',
+     'd0000000-0000-0000-0000-000000003002',
+     'cust_demo_3002', 'ZA',
+     'ORD-3002',
+     'COMPLETED', 'SUCCESS',
+     'COMPLETED', 'ESIM_ISSUED',
+     0.00, 'ZAR')
+ON CONFLICT (order_id) DO NOTHING;
+
+INSERT INTO order_item
+    (order_item_id, order_id, line_type, product_id, display_name,
+     quantity, once_off_amount, recurring_amount)
+VALUES
+    ('a1000000-0000-0000-0000-000000003002',
+     'f0000000-0000-0000-0000-000000003002',
+     'ESIM', 'esim_za', 'eSIM',
+     1, 0.00, 0.00)
+ON CONFLICT (order_item_id) DO NOTHING;
+
+INSERT INTO activation_status
+    (activation_status_id, order_id, activation_state,
+     esim_reference, esim_qr_payload, milestone_payload_json)
+VALUES
+    ('b1000000-0000-0000-0000-000000003002',
+     'f0000000-0000-0000-0000-000000003002',
+     'ESIM_ISSUED',
+     'esim_ref_demo_3002',
+     'LPA:1$smdp.example.com$DEMO_ESIM_CODE_3002',
+     '[{"milestone":"ESIM_ISSUED","status":"SUCCESS"}]'::jsonb)
+ON CONFLICT (activation_status_id) DO NOTHING;
