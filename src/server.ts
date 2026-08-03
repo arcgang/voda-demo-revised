@@ -34,7 +34,8 @@ async function handleRequest(
   req: http.IncomingMessage,
   res: http.ServerResponse
 ): Promise<void> {
-  if (req.method === "POST" && req.url === "/api/consent") {
+  const { pathname } = new URL(req.url ?? "/", "http://localhost");
+  if (req.method === "POST" && pathname === "/api/consent") {
     let raw: string;
     try {
       raw = await readBody(req);
@@ -62,6 +63,13 @@ async function handleRequest(
 
     const b = body as Record<string, unknown>;
     const sessionId = b["sessionId"] as string;
+
+    const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    if (!UUID_RE.test(sessionId)) {
+      sendError(res, 400, "INVALID_SESSION_ID", "sessionId must be a valid UUID.");
+      return;
+    }
+
     const customerId =
       typeof b["customerId"] === "string" ? b["customerId"] : undefined;
 

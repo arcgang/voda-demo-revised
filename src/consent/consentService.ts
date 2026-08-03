@@ -15,6 +15,7 @@ export class ConsentService {
     const client = await pool.connect();
     try {
       await client.query("BEGIN");
+      await client.query("SET LOCAL statement_timeout = '5s'");
 
       for (const entry of purposes) {
         await client.query(
@@ -38,7 +39,7 @@ export class ConsentService {
 
       await client.query("COMMIT");
     } catch (err) {
-      await client.query("ROLLBACK");
+      try { await client.query("ROLLBACK"); } catch { /* ignore secondary failure */ }
       throw err;
     } finally {
       client.release();
