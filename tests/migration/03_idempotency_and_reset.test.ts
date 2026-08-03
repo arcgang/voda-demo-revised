@@ -17,10 +17,14 @@
  *     environment between rehearsal runs.
  */
 
-import * as path from "path";
-import * as fs from "fs/promises";
 import { Client } from "pg";
-import { getClient, tableNames } from "./helpers";
+import {
+  getClient,
+  tableNames,
+  readSqlFile,
+  findMigrationSql,
+  findSeedSql,
+} from "./helpers";
 
 const REQUIRED_TABLES = [
   "market_config",
@@ -40,31 +44,6 @@ const REQUIRED_TABLES = [
   "audit_event",
 ];
 
-async function readSqlFile(relPath: string): Promise<string> {
-  const abs = path.resolve(process.cwd(), relPath);
-  return fs.readFile(abs, "utf8");
-}
-
-async function findMigrationSql(): Promise<string> {
-  const candidates = [
-    "db/migration.sql",
-    "db/migrate.sql",
-    "db/migrations/001_init.sql",
-    "db/migrations/V1__init.sql",
-    "db/schema.sql",
-  ];
-  for (const rel of candidates) {
-    try {
-      return await readSqlFile(rel);
-    } catch {
-      // not found
-    }
-  }
-  throw new Error(
-    `No migration SQL file found. Expected one of: ${candidates.join(", ")}`
-  );
-}
-
 async function findTeardownSql(): Promise<string> {
   const candidates = [
     "db/teardown.sql",
@@ -83,22 +62,6 @@ async function findTeardownSql(): Promise<string> {
   throw new Error(
     `No teardown/reset SQL file found. Expected one of: ${candidates.join(", ")}`
   );
-}
-
-async function findSeedSql(): Promise<string | null> {
-  const candidates = [
-    "db/seed.sql",
-    "db/seeds/markets.sql",
-    "db/seeds/seed.sql",
-  ];
-  for (const rel of candidates) {
-    try {
-      return await readSqlFile(rel);
-    } catch {
-      // not found
-    }
-  }
-  return null;
 }
 
 describe("Migration: idempotency and demo reset", () => {
@@ -150,17 +113,11 @@ describe("Migration: idempotency and demo reset", () => {
   });
 
   it("seed script exists at a known path", async () => {
-    const seed = await findSeedSql();
-    expect(seed).not.toBeNull();
+    await expect(findSeedSql()).resolves.toBeDefined();
   });
 
   it("seed script runs without error and populates market_config", async () => {
     const seed = await findSeedSql();
-    if (!seed) {
-      // Fail if seed file is absent — this acceptance criterion requires it.
-      throw new Error("No seed SQL file found; seed script is required.");
-    }
-
     await expect(client.query(seed)).resolves.toBeDefined();
 
     const result = await client.query<{ count: string }>(
@@ -172,9 +129,6 @@ describe("Migration: idempotency and demo reset", () => {
 
   it("seed script is idempotent: re-running does not raise a duplicate-key error", async () => {
     const seed = await findSeedSql();
-    if (!seed) {
-      throw new Error("No seed SQL file found; seed script is required.");
-    }
     // Second run must succeed without error.
     await expect(client.query(seed)).resolves.toBeDefined();
   });

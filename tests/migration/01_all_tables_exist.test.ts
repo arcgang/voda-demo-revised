@@ -11,10 +11,8 @@
  *     migration script.
  */
 
-import * as path from "path";
-import * as fs from "fs/promises";
 import { Client } from "pg";
-import { getClient, tableNames } from "./helpers";
+import { getClient, tableNames, findMigrationSql } from "./helpers";
 
 const REQUIRED_TABLES = [
   "market_config",
@@ -33,27 +31,6 @@ const REQUIRED_TABLES = [
   "consent_record",
   "audit_event",
 ] as const;
-
-async function findMigrationSql(): Promise<string> {
-  const candidates = [
-    "db/migration.sql",
-    "db/migrate.sql",
-    "db/migrations/001_init.sql",
-    "db/migrations/V1__init.sql",
-    "db/schema.sql",
-  ];
-  for (const rel of candidates) {
-    const abs = path.resolve(process.cwd(), rel);
-    try {
-      return await fs.readFile(abs, "utf8");
-    } catch {
-      // not found
-    }
-  }
-  throw new Error(
-    `No migration SQL file found. Expected one of: ${candidates.join(", ")}`
-  );
-}
 
 describe("Migration: all 15 LLD tables are created", () => {
   let client: Client;

@@ -1,4 +1,47 @@
+import * as path from "path";
+import * as fs from "fs/promises";
 import { Client } from "pg";
+
+export async function readSqlFile(relPath: string): Promise<string> {
+  const abs = path.resolve(process.cwd(), relPath);
+  return fs.readFile(abs, "utf8");
+}
+
+export async function findMigrationSql(): Promise<string> {
+  const candidates = [
+    "db/migration.sql",
+    "db/migrate.sql",
+    "db/migrations/001_init.sql",
+    "db/migrations/V1__init.sql",
+    "db/schema.sql",
+  ];
+  for (const rel of candidates) {
+    try {
+      return await readSqlFile(rel);
+    } catch {
+      // not found
+    }
+  }
+  throw new Error(
+    `No migration SQL file found. Expected one of: ${candidates.join(", ")}`
+  );
+}
+
+export async function findSeedSql(): Promise<string> {
+  const candidates = [
+    "db/seed.sql",
+    "db/seeds/markets.sql",
+    "db/seeds/seed.sql",
+  ];
+  for (const rel of candidates) {
+    try {
+      return await readSqlFile(rel);
+    } catch {
+      // not found
+    }
+  }
+  throw new Error("No seed SQL file found. Expected one of: db/seed.sql");
+}
 
 export const TEST_DB_URL =
   process.env.TEST_DATABASE_URL ||
