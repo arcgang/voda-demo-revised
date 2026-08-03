@@ -24,10 +24,21 @@ describe("GET /api/products/:productId — LLD §5.3 contract", () => {
         .get(`/api/products/${UNKNOWN_ID}`)
         .expect(404);
 
-      expect(res.body).toMatchObject({
-        errorCode: expect.any(String),
-        message: expect.any(String),
-      });
+      expect(res.body.errorCode).toBe("PRODUCT_NOT_FOUND");
+      expect(res.body.message).toBe(
+        "The requested product could not be found."
+      );
+    });
+  });
+
+  describe("400 for invalid productId format", () => {
+    it("returns HTTP 400 when productId contains invalid characters", async () => {
+      const res = await request(app)
+        .get("/api/products/INVALID_ID%20with%20spaces")
+        .expect(400);
+
+      expect(res.body.errorCode).toBe("INVALID_PRODUCT_ID");
+      expect(typeof res.body.message).toBe("string");
     });
   });
 
@@ -58,25 +69,12 @@ describe("GET /api/products/:productId — LLD §5.3 contract", () => {
 
     // ── price ────────────────────────────────────────────────────────────────
 
-    it("includes a price object", () => {
-      expect(body.price).toBeDefined();
-      expect(typeof body.price).toBe("object");
-      expect(body.price).not.toBeNull();
+    it("price is a numeric ZAR value", () => {
+      expect(typeof body.price).toBe("number");
     });
 
-    it("price has a numeric onceOff field", () => {
-      const price = body.price as Record<string, unknown>;
-      expect(typeof price.onceOff).toBe("number");
-    });
-
-    it("price.onceOff is R24999 for iphone-15-pro (wireframe value)", () => {
-      const price = body.price as Record<string, unknown>;
-      expect(price.onceOff).toBe(24999);
-    });
-
-    it("price includes a currency field", () => {
-      const price = body.price as Record<string, unknown>;
-      expect(typeof price.currency).toBe("string");
+    it("price is R24999 for iphone-15-pro (wireframe value)", () => {
+      expect(body.price).toBe(24999);
     });
 
     // ── compatibleOffers ─────────────────────────────────────────────────────

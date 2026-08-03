@@ -2,7 +2,9 @@ import { Router, Request, Response } from "express";
 import { z } from "zod";
 import { findProduct } from "../../catalog/productStore";
 
-const productIdSchema = z.string().min(1);
+const productIdSchema = z.string().regex(/^[a-z0-9][a-z0-9-]*$/, {
+  message: "productId must contain only lowercase letters, digits, and hyphens.",
+});
 
 const router = Router();
 

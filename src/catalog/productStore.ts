@@ -23,10 +23,7 @@ export interface ProductDetail {
   productId: string;
   productType: string;
   marketAvailability: string[];
-  price: {
-    onceOff: number;
-    currency: string;
-  };
+  price: number;
   compatibleOffers: CompatibleOffer[];
   recommendedAccessories: RecommendedAccessory[];
   onboardingRequirements: OnboardingRequirements;
@@ -37,10 +34,7 @@ const products: Record<string, ProductDetail> = {
     productId: "iphone-15-pro",
     productType: "DEVICE",
     marketAvailability: ["ZA", "TZ", "MZ"],
-    price: {
-      onceOff: 24999,
-      currency: "ZAR",
-    },
+    price: 24999,
     compatibleOffers: [
       {
         id: "plan-red-premium-5g",
