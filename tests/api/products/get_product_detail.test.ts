@@ -107,11 +107,19 @@ describe("GET /api/products/:productId — LLD §5.3 contract", () => {
       }
     });
 
-    it("each compatibleOffer.monthlyPrice is a positive number", () => {
+    it("compatibleOffers contain the three wireframe plans with exact ids, names, and monthlyPrices", () => {
       const offers = body.compatibleOffers as Record<string, unknown>[];
-      for (const offer of offers) {
-        expect(offer.monthlyPrice as number).toBeGreaterThan(0);
-      }
+      expect(offers[0].id).toBe("plan-red-premium-5g");
+      expect(offers[0].name).toBe("Red Premium 5G");
+      expect(offers[0].monthlyPrice).toBe(1299);
+
+      expect(offers[1].id).toBe("plan-unlimited-20gb");
+      expect(offers[1].name).toBe("Unlimited 20GB");
+      expect(offers[1].monthlyPrice).toBe(799);
+
+      expect(offers[2].id).toBe("plan-smart-xl");
+      expect(offers[2].name).toBe("Smart XL");
+      expect(offers[2].monthlyPrice).toBe(549);
     });
 
     it("each compatibleOffer.compatibilityTags is an array of strings", () => {

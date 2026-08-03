@@ -1,10 +1,21 @@
 import { Router, Request, Response } from "express";
+import { z } from "zod";
 import { findProduct } from "../../catalog/productStore";
+
+const productIdSchema = z.string().min(1);
 
 const router = Router();
 
 router.get("/:productId", (req: Request, res: Response) => {
-  const product = findProduct(req.params.productId);
+  const parseResult = productIdSchema.safeParse(req.params.productId);
+  if (!parseResult.success) {
+    res.status(400).json({
+      errorCode: "INVALID_PRODUCT_ID",
+      message: "productId must be a non-empty string.",
+    });
+    return;
+  }
+  const product = findProduct(parseResult.data);
 
   if (!product) {
     res.status(404).json({
