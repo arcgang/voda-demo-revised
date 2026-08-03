@@ -24,14 +24,6 @@ export async function cartItemCountHandler(
 ): Promise<void> {
   const trimmed = cartId.trim();
 
-  if (trimmed.length === 0) {
-    sendJson(res, 400, {
-      errorCode: "INVALID_CART_ID",
-      message: "cartId must not be empty.",
-    });
-    return;
-  }
-
   if (!UUID_RE.test(trimmed)) {
     sendJson(res, 400, {
       errorCode: "INVALID_CART_ID",
@@ -40,8 +32,8 @@ export async function cartItemCountHandler(
     return;
   }
 
-  const cartCheck = await pool.query<{ cart_id: string; session_id: string }>(
-    "SELECT cart_id, session_id FROM cart WHERE cart_id = $1",
+  const cartCheck = await pool.query<{ session_id: string }>(
+    "SELECT session_id FROM cart WHERE cart_id = $1",
     [trimmed]
   );
 

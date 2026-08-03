@@ -76,6 +76,8 @@ CREATE TABLE IF NOT EXISTS cart_item (
     updated_at       TIMESTAMPTZ  NOT NULL DEFAULT NOW()
 );
 
+CREATE INDEX IF NOT EXISTS idx_cart_item_cart_id ON cart_item (cart_id);
+
 -- 6. eligibility_result — references customer_session
 CREATE TABLE IF NOT EXISTS eligibility_result (
     eligibility_result_id UUID        PRIMARY KEY,
