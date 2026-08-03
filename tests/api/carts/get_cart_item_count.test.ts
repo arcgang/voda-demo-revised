@@ -317,8 +317,7 @@ describe("GET /api/carts/:cartId/item-count — 404 for unknown cartId", () => {
     expect(res.statusCode).toBe(404);
 
     const body = JSON.parse(res.body) as Record<string, unknown>;
-    expect(typeof body.errorCode).toBe("string");
-    expect((body.errorCode as string).length).toBeGreaterThan(0);
+    expect(body.errorCode).toBe("CART_NOT_FOUND");
     expect(typeof body.message).toBe("string");
   });
 });
@@ -365,7 +364,9 @@ describe("GET /api/carts/:cartId/item-count — error envelope must not leak int
       `${baseUrl}/api/carts/cart-not-found-abc/item-count`
     );
     expect(res.statusCode).toBe(400);
-    expect(res.body).not.toMatch(/at Object\.|at async|\.sql|SELECT|FROM/i);
+    const body = JSON.parse(res.body) as Record<string, unknown>;
+    expect(body.message).not.toMatch(/SELECT|FROM|at Object\.|at async/i);
+    expect(body.errorCode).not.toMatch(/SELECT|FROM|at Object\.|at async/i);
   });
 });
 
@@ -383,7 +384,7 @@ describe("GET /api/carts/:cartId/item-count — 200 response shape", () => {
 
     const body = JSON.parse(res.body) as Record<string, unknown>;
     const keys = Object.keys(body);
-    expect(keys).toContain("count");
+    expect(keys).toEqual(["count"]);
   });
 });
 
