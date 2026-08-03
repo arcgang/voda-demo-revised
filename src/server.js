@@ -3,10 +3,12 @@
 const http = require("http");
 const { Pool } = require("pg");
 
-const DB_URL =
-  process.env.TEST_DATABASE_URL ||
-  process.env.DATABASE_URL ||
-  "postgresql://postgres:postgres@localhost:5432/voda_demo_test";
+const DB_URL = process.env.TEST_DATABASE_URL || process.env.DATABASE_URL;
+if (!DB_URL) {
+  throw new Error(
+    "Missing required environment variable: TEST_DATABASE_URL or DATABASE_URL"
+  );
+}
 
 const PORT = parseInt(process.env.API_PORT || "3001", 10);
 
@@ -18,20 +20,65 @@ const ALLOWED_IMPLICATIONS = new Set([
   "delivery_required",
 ]);
 
+const ALLOWED_CATEGORIES = new Set(["sim", "esim"]);
+
+const MARKET_CODE_RE = /^[A-Z]{2,3}$/;
+
 function sendJson(res, status, body) {
   const json = JSON.stringify(body);
   res.writeHead(status, { "Content-Type": "application/json" });
   res.end(json);
 }
 
-async function handleCatalog(req, res, marketCode, searchParams) {
+/**
+ * Resolves the effective market code for a request via a complete priority chain:
+ *   1. ?market= query parameter (highest priority)
+ *   2. Authenticated session (session_id cookie → customer_session.market_code)
+ *   3. X-Market-Code request header
+ *   4. Path segment (base input / lowest priority)
+ */
+async function resolveMarketCode(req, searchParams, pathMarketCode) {
+  const queryMarket = (searchParams.get("market") || "").toUpperCase();
+  if (queryMarket) return queryMarket;
+
+  const cookieHeader = req.headers["cookie"] || "";
+  const sessionMatch = cookieHeader.match(/(?:^|;\s*)session_id=([^;]+)/);
+  if (sessionMatch) {
+    const sessionId = decodeURIComponent(sessionMatch[1]);
+    const result = await pool.query(
+      "SELECT market_code FROM customer_session WHERE session_id = $1 AND expires_at > NOW()",
+      [sessionId]
+    );
+    if (result.rows.length > 0) return result.rows[0].market_code;
+  }
+
+  const headerMarket = (req.headers["x-market-code"] || "").toUpperCase();
+  if (headerMarket) return headerMarket;
+
+  return pathMarketCode;
+}
+
+async function handleCatalog(req, res, pathMarketCode, searchParams) {
+  const marketCode = await resolveMarketCode(req, searchParams, pathMarketCode);
+
+  if (!MARKET_CODE_RE.test(marketCode)) {
+    return sendJson(res, 400, {
+      error: "Invalid market code format. Expected 2–3 uppercase letters (e.g. ZA, TZ).",
+    });
+  }
+
   const category = (searchParams.get("category") || "").toLowerCase();
+  if (category && !ALLOWED_CATEGORIES.has(category)) {
+    return sendJson(res, 400, {
+      error: `Invalid category '${category}'. Allowed values: sim, esim.`,
+    });
+  }
 
   const marketCheck = await pool.query(
     "SELECT market_code FROM market_config WHERE market_code = $1",
     [marketCode]
   );
-  if (marketCheck.rowCount === 0) {
+  if (marketCheck.rows.length === 0) {
     return sendJson(res, 404, { error: "Market not found" });
   }
 
@@ -53,6 +100,8 @@ async function handleCatalog(req, res, marketCode, searchParams) {
         OR metadata_json->>'availableInMarket' != 'false'
       )
       ${categoryClause}
+    ORDER BY product_id
+    LIMIT 200
   `;
 
   const result = await pool.query(sql, params);
@@ -73,10 +122,7 @@ async function handleCatalog(req, res, marketCode, searchParams) {
       id: row.product_id,
       name: row.name,
       category: row.product_type.toLowerCase(),
-      price: {
-        onceOff: parseFloat(row.price_once_off),
-        recurring: parseFloat(row.price_recurring),
-      },
+      price: row.price_once_off,
       activationImplications,
       compatiblePlanIds,
       availableInMarket: true,
@@ -91,9 +137,9 @@ const server = http.createServer(async (req, res) => {
   const match = url.pathname.match(/^\/api\/markets\/([^/]+)\/catalog$/);
 
   if (req.method === "GET" && match) {
-    const marketCode = match[1].toUpperCase();
+    const pathMarketCode = match[1].toUpperCase();
     try {
-      await handleCatalog(req, res, marketCode, url.searchParams);
+      await handleCatalog(req, res, pathMarketCode, url.searchParams);
     } catch (err) {
       console.error("Catalog handler error:", err);
       sendJson(res, 500, { error: "Internal server error" });

@@ -46,7 +46,7 @@ type Product = {
   id: string;
   name: string;
   category: string;
-  price: number | { onceOff?: number; recurring?: number };
+  price: string;
   activationImplications: string[];
   compatiblePlanIds: string[];
   availableInMarket: boolean;
@@ -117,9 +117,11 @@ describe("GET /api/markets/{marketCode}/catalog?category=sim", () => {
     expect(status).toBe(200);
   });
 
-  it("returns a response body with a top-level `products` array", async () => {
+  it("returns a response body with exactly 1 ZA SIM product", async () => {
     const { body } = await get("/api/markets/ZA/catalog?category=sim");
     expect(isCatalogResponse(body)).toBe(true);
+    const catalog = body as CatalogResponse;
+    expect(catalog.products).toHaveLength(1);
   });
 
   it("returns at least one SIM product for the ZA market", async () => {
@@ -147,7 +149,8 @@ describe("GET /api/markets/{marketCode}/catalog?category=sim", () => {
       expect(typeof p.id).toBe("string");
       expect(typeof p.name).toBe("string");
       expect(typeof p.category).toBe("string");
-      expect(p.price).toBeDefined();
+      // sim_standard_za has price_once_off = 0.00 in seed data
+      expect(p.price).toBe("0.00");
       expect(Array.isArray(p.activationImplications)).toBe(true);
       expect(Array.isArray(p.compatiblePlanIds)).toBe(true);
       expect(typeof p.availableInMarket).toBe("boolean");
@@ -214,9 +217,11 @@ describe("GET /api/markets/{marketCode}/catalog?category=esim", () => {
     expect(status).toBe(200);
   });
 
-  it("returns a response body with a top-level `products` array", async () => {
+  it("returns a response body with exactly 1 ZA eSIM product", async () => {
     const { body } = await get("/api/markets/ZA/catalog?category=esim");
     expect(isCatalogResponse(body)).toBe(true);
+    const catalog = body as CatalogResponse;
+    expect(catalog.products).toHaveLength(1);
   });
 
   it("returns at least one eSIM product for the ZA market", async () => {
@@ -244,7 +249,8 @@ describe("GET /api/markets/{marketCode}/catalog?category=esim", () => {
       expect(typeof p.id).toBe("string");
       expect(typeof p.name).toBe("string");
       expect(typeof p.category).toBe("string");
-      expect(p.price).toBeDefined();
+      // esim_za has price_once_off = 0.00 in seed data
+      expect(p.price).toBe("0.00");
       expect(Array.isArray(p.activationImplications)).toBe(true);
       expect(Array.isArray(p.compatiblePlanIds)).toBe(true);
       expect(typeof p.availableInMarket).toBe("boolean");
