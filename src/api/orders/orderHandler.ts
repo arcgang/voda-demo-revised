@@ -89,31 +89,23 @@ export async function handleGetOrder(
     // Lateral subquery ensures deterministic selection of the most-recent
     // activation_status row (guarding against multiple rows per order).
     const orderResult = await client.query<{
-      order_id: string;
       external_order_reference: string | null;
       order_status: string;
       payment_status: string;
       verification_status: string | null;
       activation_status: string | null;
-      total_amount: string;
-      currency_code: string;
       created_at: Date;
-      customer_id: string | null;
       activation_state: string | null;
       esim_reference: string | null;
       esim_qr_payload: string | null;
     }>(
       `SELECT
-         so.order_id,
          so.external_order_reference,
          so.order_status,
          so.payment_status,
          so.verification_status,
          so.activation_status,
-         so.total_amount,
-         so.currency_code,
          so.created_at,
-         so.customer_id,
          act.activation_state,
          act.esim_reference,
          act.esim_qr_payload
@@ -122,7 +114,7 @@ export async function handleGetOrder(
          SELECT activation_state, esim_reference, esim_qr_payload
          FROM activation_status
          WHERE order_id = so.order_id
-         ORDER BY updated_at DESC
+         ORDER BY updated_at DESC, activation_status_id DESC
          LIMIT 1
        ) act ON TRUE
        WHERE so.order_id = $1`,

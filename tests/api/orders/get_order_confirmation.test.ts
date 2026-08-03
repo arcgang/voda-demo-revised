@@ -360,18 +360,15 @@ describe(`GET /api/orders/:orderId — 200 for demo order ${DEMO_ORDER_ID}`, () 
     expect(summary.orderReference).toBe(DEMO_EXTERNAL_REF);
   });
 
-  it("confirmationSummary.orderDate is a non-empty string (ISO timestamp)", () => {
+  it("confirmationSummary.orderDate is an ISO-8601 timestamp string", () => {
     const summary = body.confirmationSummary as Record<string, unknown>;
     expect(typeof summary.orderDate).toBe("string");
-    expect((summary.orderDate as string).length).toBeGreaterThan(0);
+    expect(summary.orderDate as string).toMatch(/^\d{4}-\d{2}-\d{2}T/);
   });
 
-  it("confirmationSummary.customerName is a string (or null when not stored)", () => {
+  it("confirmationSummary.customerName is null (no customer name column in schema)", () => {
     const summary = body.confirmationSummary as Record<string, unknown>;
-    const valid =
-      summary.customerName === null ||
-      typeof summary.customerName === "string";
-    expect(valid).toBe(true);
+    expect(summary.customerName).toBeNull();
   });
 
   it("confirmationSummary.totalOnceOff is the numeric value 18999.00", () => {
@@ -480,11 +477,9 @@ describe(`GET /api/orders/:orderId — esimInstructions populated when activatio
     expect(esim.reference).toBe("esim_ref_7001");
   });
 
-  it("esimInstructions.activationUrl is a string (may be null or empty when not configured)", () => {
+  it("esimInstructions.activationUrl is null (no activation URL configured)", () => {
     const esim = body.esimInstructions as Record<string, unknown>;
-    const valid =
-      esim.activationUrl === null || typeof esim.activationUrl === "string";
-    expect(valid).toBe(true);
+    expect(esim.activationUrl).toBeNull();
   });
 
   it("returns orderStatus = 'COMPLETED' for the eSIM order", () => {

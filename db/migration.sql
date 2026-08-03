@@ -189,6 +189,13 @@ CREATE TABLE IF NOT EXISTS activation_status (
     updated_at           TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- Indexes on FK columns and query-plan columns for order_item and activation_status
+CREATE INDEX IF NOT EXISTS idx_order_item_order_id
+  ON order_item(order_id);
+
+CREATE INDEX IF NOT EXISTS idx_activation_status_order_id_updated_at
+  ON activation_status(order_id, updated_at DESC);
+
 -- 14. consent_record — references customer_session
 CREATE TABLE IF NOT EXISTS consent_record (
     consent_record_id UUID        PRIMARY KEY,
