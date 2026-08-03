@@ -11,6 +11,8 @@
  *   - esimInstructions is null when activation_state is not 'ESIM_ISSUED' or later.
  *   - esimInstructions is non-null and contains qrPayload, reference, activationUrl
  *     when activation_state = 'ESIM_ISSUED'.
+ *   - Returns HTTP 401 when x-session-id header is absent.
+ *   - Returns HTTP 403 when x-session-id does not match the order's session.
  *   - Returns HTTP 404 when the orderId does not exist.
  *   - Returns HTTP 400 when orderId is an empty path segment.
  */
@@ -278,13 +280,53 @@ afterAll(async () => {
 });
 
 // ---------------------------------------------------------------------------
+// 401 — missing x-session-id header
+// ---------------------------------------------------------------------------
+
+describe("GET /api/orders/:orderId — 401 when x-session-id is absent", () => {
+  it("returns HTTP 401 with UNAUTHENTICATED errorCode when no x-session-id header is sent", async () => {
+    const res = await httpGet(`${baseUrl}/api/orders/${DEMO_ORDER_ID}`);
+    expect(res.statusCode).toBe(401);
+
+    const body = JSON.parse(res.body) as Record<string, unknown>;
+    expect(body.errorCode).toBe("UNAUTHENTICATED");
+    expect(typeof body.message).toBe("string");
+  });
+
+  it("returns HTTP 401 when x-session-id header is an empty string", async () => {
+    const res = await httpGet(`${baseUrl}/api/orders/${DEMO_ORDER_ID}`, {
+      "x-session-id": "   ",
+    });
+    expect(res.statusCode).toBe(401);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 403 — x-session-id does not own the order
+// ---------------------------------------------------------------------------
+
+describe("GET /api/orders/:orderId — 403 when session does not own the order", () => {
+  it("returns HTTP 403 with FORBIDDEN errorCode when x-session-id is a different session", async () => {
+    const res = await httpGet(`${baseUrl}/api/orders/${DEMO_ORDER_ID}`, {
+      "x-session-id": ESIM_SESSION_ID,
+    });
+    expect(res.statusCode).toBe(403);
+
+    const body = JSON.parse(res.body) as Record<string, unknown>;
+    expect(body.errorCode).toBe("FORBIDDEN");
+    expect(typeof body.message).toBe("string");
+  });
+});
+
+// ---------------------------------------------------------------------------
 // 404 — unknown orderId
 // ---------------------------------------------------------------------------
 
 describe("GET /api/orders/:orderId — 404 for unknown order", () => {
   it("returns HTTP 404 when orderId 'ord-does-not-exist-xyz' is not found", async () => {
     const res = await httpGet(
-      `${baseUrl}/api/orders/ord-does-not-exist-xyz`
+      `${baseUrl}/api/orders/ord-does-not-exist-xyz`,
+      { "x-session-id": DEMO_SESSION_ID }
     );
     expect(res.statusCode).toBe(404);
 
@@ -318,7 +360,9 @@ describe(`GET /api/orders/:orderId — 200 for demo order ${DEMO_ORDER_ID}`, () 
   let body: Record<string, unknown>;
 
   beforeAll(async () => {
-    const res = await httpGet(`${baseUrl}/api/orders/${DEMO_ORDER_ID}`);
+    const res = await httpGet(`${baseUrl}/api/orders/${DEMO_ORDER_ID}`, {
+      "x-session-id": DEMO_SESSION_ID,
+    });
     expect(res.statusCode).toBe(200);
     body = JSON.parse(res.body) as Record<string, unknown>;
   });
@@ -434,14 +478,18 @@ describe(`GET /api/orders/:orderId — 200 for demo order ${DEMO_ORDER_ID}`, () 
 
 describe(`GET /api/orders/:orderId — esimInstructions is null before ESIM_ISSUED`, () => {
   it(`returns esimInstructions = null when activation_state = 'READY_FOR_ACTIVATION'`, async () => {
-    const res = await httpGet(`${baseUrl}/api/orders/${PENDING_ORDER_ID}`);
+    const res = await httpGet(`${baseUrl}/api/orders/${PENDING_ORDER_ID}`, {
+      "x-session-id": PENDING_SESSION_ID,
+    });
     expect(res.statusCode).toBe(200);
     const body = JSON.parse(res.body) as Record<string, unknown>;
     expect(body.esimInstructions).toBeNull();
   });
 
   it(`returns activationStatus = 'READY_FOR_ACTIVATION' for pending activation order`, async () => {
-    const res = await httpGet(`${baseUrl}/api/orders/${PENDING_ORDER_ID}`);
+    const res = await httpGet(`${baseUrl}/api/orders/${PENDING_ORDER_ID}`, {
+      "x-session-id": PENDING_SESSION_ID,
+    });
     const body = JSON.parse(res.body) as Record<string, unknown>;
     expect(body.activationStatus).toBe("READY_FOR_ACTIVATION");
   });
@@ -455,7 +503,9 @@ describe(`GET /api/orders/:orderId — esimInstructions populated when activatio
   let body: Record<string, unknown>;
 
   beforeAll(async () => {
-    const res = await httpGet(`${baseUrl}/api/orders/${ESIM_ORDER_ID}`);
+    const res = await httpGet(`${baseUrl}/api/orders/${ESIM_ORDER_ID}`, {
+      "x-session-id": ESIM_SESSION_ID,
+    });
     expect(res.statusCode).toBe(200);
     body = JSON.parse(res.body) as Record<string, unknown>;
   });
@@ -551,7 +601,9 @@ describe(`GET /api/orders/:orderId — esimInstructions populated when activatio
   });
 
   it("returns esimInstructions as a non-null object when activation_state = 'ACTIVE'", async () => {
-    const res = await httpGet(`${baseUrl}/api/orders/${ACTIVE_ORDER_ID}`);
+    const res = await httpGet(`${baseUrl}/api/orders/${ACTIVE_ORDER_ID}`, {
+      "x-session-id": ACTIVE_SESSION_ID,
+    });
     expect(res.statusCode).toBe(200);
     const body = JSON.parse(res.body) as Record<string, unknown>;
     expect(body.esimInstructions).not.toBeNull();
@@ -559,14 +611,18 @@ describe(`GET /api/orders/:orderId — esimInstructions populated when activatio
   });
 
   it("esimInstructions.qrPayload is 'LPA:1$smdp.example.com$ACTIVE_CODE_004' when activation_state = 'ACTIVE'", async () => {
-    const res = await httpGet(`${baseUrl}/api/orders/${ACTIVE_ORDER_ID}`);
+    const res = await httpGet(`${baseUrl}/api/orders/${ACTIVE_ORDER_ID}`, {
+      "x-session-id": ACTIVE_SESSION_ID,
+    });
     const body = JSON.parse(res.body) as Record<string, unknown>;
     const esim = body.esimInstructions as Record<string, unknown>;
     expect(esim.qrPayload).toBe("LPA:1$smdp.example.com$ACTIVE_CODE_004");
   });
 
   it("esimInstructions.reference is 'esim_ref_active_004' when activation_state = 'ACTIVE'", async () => {
-    const res = await httpGet(`${baseUrl}/api/orders/${ACTIVE_ORDER_ID}`);
+    const res = await httpGet(`${baseUrl}/api/orders/${ACTIVE_ORDER_ID}`, {
+      "x-session-id": ACTIVE_SESSION_ID,
+    });
     const body = JSON.parse(res.body) as Record<string, unknown>;
     const esim = body.esimInstructions as Record<string, unknown>;
     expect(esim.reference).toBe("esim_ref_active_004");
@@ -625,7 +681,9 @@ describe(`GET /api/orders/:orderId — esimInstructions populated when activatio
   });
 
   it("returns esimInstructions as a non-null object when activation_state = 'COMPLETED'", async () => {
-    const res = await httpGet(`${baseUrl}/api/orders/${COMPLETED_ORDER_ID}`);
+    const res = await httpGet(`${baseUrl}/api/orders/${COMPLETED_ORDER_ID}`, {
+      "x-session-id": COMPLETED_SESSION_ID,
+    });
     expect(res.statusCode).toBe(200);
     const body = JSON.parse(res.body) as Record<string, unknown>;
     expect(body.esimInstructions).not.toBeNull();
@@ -633,14 +691,18 @@ describe(`GET /api/orders/:orderId — esimInstructions populated when activatio
   });
 
   it("esimInstructions.qrPayload is 'LPA:1$smdp.example.com$COMPLETED_CODE_005' when activation_state = 'COMPLETED'", async () => {
-    const res = await httpGet(`${baseUrl}/api/orders/${COMPLETED_ORDER_ID}`);
+    const res = await httpGet(`${baseUrl}/api/orders/${COMPLETED_ORDER_ID}`, {
+      "x-session-id": COMPLETED_SESSION_ID,
+    });
     const body = JSON.parse(res.body) as Record<string, unknown>;
     const esim = body.esimInstructions as Record<string, unknown>;
     expect(esim.qrPayload).toBe("LPA:1$smdp.example.com$COMPLETED_CODE_005");
   });
 
   it("esimInstructions.reference is 'esim_ref_completed_005' when activation_state = 'COMPLETED'", async () => {
-    const res = await httpGet(`${baseUrl}/api/orders/${COMPLETED_ORDER_ID}`);
+    const res = await httpGet(`${baseUrl}/api/orders/${COMPLETED_ORDER_ID}`, {
+      "x-session-id": COMPLETED_SESSION_ID,
+    });
     const body = JSON.parse(res.body) as Record<string, unknown>;
     const esim = body.esimInstructions as Record<string, unknown>;
     expect(esim.reference).toBe("esim_ref_completed_005");
@@ -654,7 +716,8 @@ describe(`GET /api/orders/:orderId — esimInstructions populated when activatio
 describe("GET /api/orders/:orderId — error envelope contract", () => {
   it("404 response uses the standard {errorCode, message} envelope for 'nonexistent-order-id-abc'", async () => {
     const res = await httpGet(
-      `${baseUrl}/api/orders/nonexistent-order-id-abc`
+      `${baseUrl}/api/orders/nonexistent-order-id-abc`,
+      { "x-session-id": DEMO_SESSION_ID }
     );
     expect(res.statusCode).toBe(404);
 
@@ -673,7 +736,8 @@ describe("GET /api/orders/:orderId — error envelope contract", () => {
 describe("GET /api/orders/:orderId — query-string stripping", () => {
   it("returns 200 for a valid orderId with an appended query string '?foo=bar'", async () => {
     const res = await httpGet(
-      `${baseUrl}/api/orders/${DEMO_ORDER_ID}?foo=bar`
+      `${baseUrl}/api/orders/${DEMO_ORDER_ID}?foo=bar`,
+      { "x-session-id": DEMO_SESSION_ID }
     );
     expect(res.statusCode).toBe(200);
     const body = JSON.parse(res.body) as Record<string, unknown>;
@@ -687,7 +751,9 @@ describe("GET /api/orders/:orderId — query-string stripping", () => {
 
 describe("GET /api/orders/:orderId — response field naming", () => {
   it("does not expose raw DB column names (order_id, cart_id, session_id, etc.)", async () => {
-    const res = await httpGet(`${baseUrl}/api/orders/${DEMO_ORDER_ID}`);
+    const res = await httpGet(`${baseUrl}/api/orders/${DEMO_ORDER_ID}`, {
+      "x-session-id": DEMO_SESSION_ID,
+    });
     expect(res.statusCode).toBe(200);
 
     const rawKeys = Object.keys(

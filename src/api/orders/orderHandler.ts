@@ -72,6 +72,18 @@ export async function handleGetOrder(
     return;
   }
 
+  // VAL-11: resource-scoped authorisation — caller must supply the session that
+  // owns the order; guest browsing is only permitted for catalog and product
+  // detail endpoints per LLD §4.3.
+  const sessionId = req.headers["x-session-id"];
+  if (typeof sessionId !== "string" || sessionId.trim().length === 0) {
+    sendJson(res, 401, {
+      errorCode: "UNAUTHENTICATED",
+      message: "A valid x-session-id header is required.",
+    });
+    return;
+  }
+
   let client;
   try {
     client = await pool.connect();
@@ -89,6 +101,8 @@ export async function handleGetOrder(
     // Lateral subquery ensures deterministic selection of the most-recent
     // activation_status row (guarding against multiple rows per order).
     const orderResult = await client.query<{
+      order_id: string;
+      session_id: string;
       external_order_reference: string | null;
       order_status: string;
       payment_status: string;
@@ -101,8 +115,11 @@ export async function handleGetOrder(
       activation_state: string | null;
       esim_reference: string | null;
       esim_qr_payload: string | null;
+      milestone_payload_json: unknown;
     }>(
       `SELECT
+         so.order_id,
+         so.session_id,
          so.external_order_reference,
          so.order_status,
          so.payment_status,
@@ -114,10 +131,12 @@ export async function handleGetOrder(
          so.created_at,
          act.activation_state,
          act.esim_reference,
-         act.esim_qr_payload
+         act.esim_qr_payload,
+         act.milestone_payload_json
        FROM shop_order so
        LEFT JOIN LATERAL (
-         SELECT activation_state, esim_reference, esim_qr_payload
+         SELECT activation_state, esim_reference, esim_qr_payload,
+                milestone_payload_json
          FROM activation_status
          WHERE order_id = so.order_id
          ORDER BY updated_at DESC, activation_status_id DESC
@@ -136,6 +155,15 @@ export async function handleGetOrder(
     }
 
     const order = orderResult.rows[0];
+
+    // Resource-scoped ownership check: the supplied session must own this order.
+    if (order.session_id !== sessionId.trim()) {
+      sendJson(res, 403, {
+        errorCode: "FORBIDDEN",
+        message: "You are not authorised to access this order.",
+      });
+      return;
+    }
 
     // Fetch order items; capped at 100 rows, deterministic order by amount DESC
     // then stable tiebreaker on order_item_id ASC.
