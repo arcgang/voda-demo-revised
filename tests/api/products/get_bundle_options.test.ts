@@ -298,9 +298,9 @@ describe("GET /api/products/:productId/bundle-options — 200 happy path (ZA dev
 
   // ── plans ──────────────────────────────────────────────────────────────────
 
-  it("plans array contains at least the seeded ZA plans", () => {
+  it("plans array contains at least 3 seeded ZA plans (Red 5GB, Unlimited 20GB, Red Premium)", () => {
     const plans = parsed.plans as unknown[];
-    expect(plans.length).toBeGreaterThanOrEqual(1);
+    expect(plans.length).toBeGreaterThanOrEqual(3);
   });
 
   it("each plan has id as a non-empty string", () => {

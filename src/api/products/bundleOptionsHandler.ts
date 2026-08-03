@@ -20,11 +20,25 @@ const TAX_RATE_BY_CURRENCY: Record<string, number> = {
   MZN: 0.15,
 };
 
-interface ProductCacheRow {
+interface DeviceRow {
   product_id: string;
   product_type: string;
   name: string;
   price_once_off: string;
+  price_recurring: string;
+  metadata_json: Record<string, unknown>;
+}
+
+interface PlanRow {
+  product_id: string;
+  name: string;
+  price_recurring: string;
+  metadata_json: Record<string, unknown>;
+}
+
+interface AddonRow {
+  product_id: string;
+  name: string;
   price_recurring: string;
   metadata_json: Record<string, unknown>;
 }
@@ -71,7 +85,7 @@ export async function handleBundleOptionsRequest(
   const pool = getPool();
 
   // Fetch the device row.
-  const deviceResult = await pool.query<ProductCacheRow>(
+  const deviceResult = await pool.query<DeviceRow>(
     `SELECT product_id, product_type, name, price_once_off,
             price_recurring, metadata_json
      FROM product_cache
@@ -99,7 +113,7 @@ export async function handleBundleOptionsRequest(
   }
 
   // Fetch all PLAN rows for the market.
-  const plansResult = await pool.query<ProductCacheRow>(
+  const plansResult = await pool.query<PlanRow>(
     `SELECT product_id, name, price_recurring, metadata_json
      FROM product_cache
      WHERE market_code = $1 AND product_type = 'PLAN'
@@ -109,7 +123,7 @@ export async function handleBundleOptionsRequest(
   );
 
   // Fetch add-on candidates: BUNDLES or ACCESSORY with price_recurring > 0.
-  const addonsResult = await pool.query<ProductCacheRow>(
+  const addonsResult = await pool.query<AddonRow>(
     `SELECT product_id, name, price_recurring, metadata_json
      FROM product_cache
      WHERE market_code = $1
@@ -157,7 +171,14 @@ export async function handleBundleOptionsRequest(
     };
   });
 
-  const taxRate = TAX_RATE_BY_CURRENCY[marketContext.currency] ?? 0.15;
+  const taxRate = TAX_RATE_BY_CURRENCY[marketContext.currency];
+  if (taxRate === undefined) {
+    sendJson(res, 500, {
+      errorCode: "TAX_RATE_NOT_CONFIGURED",
+      message: `No tax rate configured for currency '${marketContext.currency}'.`,
+    });
+    return;
+  }
   const activationFee = ACTIVATION_FEE_BY_MARKET[marketCode] ?? 0;
 
   sendJson(res, 200, {

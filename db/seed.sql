@@ -32,6 +32,10 @@ VALUES
      15999.00, 0.00,  'AVAILABLE',
      '{"badges":["5G"],"storage":"256GB"}'::jsonb),
 
+    ('plan_red_5gb',            'ZA', 'PLAN',      'Red 5GB',
+     0.00,     299.00, 'AVAILABLE',
+     '{"data":"5GB","callMinutes":"100","description":"Red 5GB plan"}'::jsonb),
+
     ('plan_unlimited_20gb',     'ZA', 'PLAN',      'Unlimited 20GB',
      0.00,     799.00, 'AVAILABLE',
      '{"data":"20GB","callMinutes":"unlimited"}'::jsonb),
