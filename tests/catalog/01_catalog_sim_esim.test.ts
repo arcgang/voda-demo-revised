@@ -16,6 +16,7 @@
 import * as http from "http";
 import * as path from "path";
 import * as fs from "fs/promises";
+import { spawn, ChildProcess } from "child_process";
 import { Client } from "pg";
 import { getClient } from "../migration/helpers";
 
@@ -29,6 +30,22 @@ const API_BASE_URL =
 async function get(urlPath: string): Promise<{ status: number; body: unknown }> {
   return new Promise((resolve, reject) => {
     const url = new URL(urlPath, API_BASE_URL);
+    http.get(url.toString(), (res) => {
+      let raw = "";
+      res.on("data", (chunk: string) => { raw += chunk; });
+      res.on("end", () => {
+        let body: unknown;
+        try { body = JSON.parse(raw); } catch { body = raw; }
+        resolve({ status: res.statusCode ?? 0, body });
+      });
+      res.on("error", reject);
+    }).on("error", reject);
+  });
+}
+
+async function getFrom(baseUrl: string, urlPath: string): Promise<{ status: number; body: unknown }> {
+  return new Promise((resolve, reject) => {
+    const url = new URL(urlPath, baseUrl);
     http.get(url.toString(), (res) => {
       let raw = "";
       res.on("data", (chunk: string) => { raw += chunk; });
@@ -403,5 +420,45 @@ describe("GET /api/markets/{marketCode}/catalog — keyset pagination", () => {
     const c1 = (withCursor.body as CatalogResponse).products.map((p) => p.id);
     const c2 = (withoutCursor.body as CatalogResponse).products.map((p) => p.id);
     expect(c1).toEqual(c2);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Suite 5: HTTP 500 — database unreachable causes internal server error
+// ---------------------------------------------------------------------------
+
+describe("GET /api/markets/{marketCode}/catalog — HTTP 500 on database failure", () => {
+  const BROKEN_PORT = 3099;
+  const BROKEN_BASE = `http://localhost:${BROKEN_PORT}`;
+  let brokenServer: ChildProcess;
+
+  beforeAll(async () => {
+    const serverPath = path.resolve(process.cwd(), "src/server.js");
+    // Start a second server instance pointing at a non-existent database so
+    // every pool.query() call throws, exercising the outer catch → 500 path.
+    brokenServer = spawn(process.execPath, [serverPath], {
+      stdio: "pipe",
+      detached: false,
+      env: {
+        ...process.env,
+        TEST_DATABASE_URL: "postgresql://nobody:wrong@localhost:9999/nonexistent",
+        DATABASE_URL: undefined as unknown as string,
+        API_PORT: String(BROKEN_PORT),
+      },
+    });
+
+    // Wait until the server process is listening (it binds the port before
+    // touching the DB, so a short fixed delay is sufficient here).
+    await new Promise<void>((resolve) => setTimeout(resolve, 800));
+  }, 15_000);
+
+  afterAll(() => {
+    brokenServer.kill();
+  });
+
+  it("returns HTTP 500 with { error: 'Internal server error' } when the database is unreachable", async () => {
+    const { status, body } = await getFrom(BROKEN_BASE, "/api/markets/ZA/catalog?category=sim");
+    expect(status).toBe(500);
+    expect(body).toEqual({ error: "Internal server error" });
   });
 });

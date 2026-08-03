@@ -102,7 +102,7 @@ async function handleCatalog(req, res, pathMarketCode, searchParams) {
 
   const sql = `
     SELECT product_id, product_type, name,
-           price_once_off, price_recurring, metadata_json
+           price_once_off, metadata_json
     FROM product_cache
     WHERE market_code = $1
       AND availability_status != 'UNAVAILABLE'
