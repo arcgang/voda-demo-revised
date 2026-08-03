@@ -7,7 +7,8 @@ const CART_ITEM_COUNT_RE =
 
 export const app = http.createServer(
   (req: http.IncomingMessage, res: http.ServerResponse) => {
-    const url = req.url ?? "/";
+    const rawUrl = req.url ?? "/";
+    const url = rawUrl.split("?")[0];
     const method = req.method ?? "GET";
 
     const cartCountMatch = CART_ITEM_COUNT_RE.exec(url);

@@ -33,6 +33,19 @@ export async function cartItemCountHandler(
   }
 
   if (!UUID_RE.test(trimmed)) {
+    sendJson(res, 400, {
+      errorCode: "INVALID_CART_ID",
+      message: "cartId must be a valid UUID.",
+    });
+    return;
+  }
+
+  const cartCheck = await pool.query<{ cart_id: string; session_id: string }>(
+    "SELECT cart_id, session_id FROM cart WHERE cart_id = $1",
+    [trimmed]
+  );
+
+  if (cartCheck.rows.length === 0) {
     sendJson(res, 404, {
       errorCode: "CART_NOT_FOUND",
       message: "Cart not found.",
@@ -40,15 +53,15 @@ export async function cartItemCountHandler(
     return;
   }
 
-  const cartCheck = await pool.query<{ cart_id: string }>(
-    "SELECT cart_id FROM cart WHERE cart_id = $1",
-    [trimmed]
-  );
-
-  if (cartCheck.rowCount === 0) {
-    sendJson(res, 404, {
-      errorCode: "CART_NOT_FOUND",
-      message: "Cart not found.",
+  const cartSessionId = cartCheck.rows[0].session_id;
+  const requestSessionId = req.headers["x-session-id"];
+  if (
+    typeof requestSessionId !== "string" ||
+    requestSessionId.trim() !== cartSessionId
+  ) {
+    sendJson(res, 403, {
+      errorCode: "FORBIDDEN",
+      message: "You do not have access to this cart.",
     });
     return;
   }

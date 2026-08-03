@@ -1,7 +1,11 @@
 import { Pool } from "pg";
 
 const connectionString =
-  process.env.TEST_DATABASE_URL ||
-  "postgresql://postgres:postgres@localhost:5432/voda_demo_test";
+  process.env.DATABASE_URL ?? process.env.TEST_DATABASE_URL;
+if (!connectionString) {
+  throw new Error(
+    "Missing required environment variable: DATABASE_URL"
+  );
+}
 
 export const pool = new Pool({ connectionString });

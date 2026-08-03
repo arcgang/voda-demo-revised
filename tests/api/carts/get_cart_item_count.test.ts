@@ -7,7 +7,8 @@
  *   - Returns { count: 0 } when the cart exists but has no items.
  *   - Returns HTTP 404 when the cartId does not exist.
  *   - Returns HTTP 400 when the cartId path segment is empty / whitespace-only.
- *   - Returns HTTP 404 for a non-UUID cartId (invalid UUID text).
+ *   - Returns HTTP 400 for a non-UUID cartId (invalid UUID text).
+ *   - Returns HTTP 403 when the X-Session-Id header does not match the cart owner.
  *   - count is an integer (not a string, not a float).
  *   - Multiple items with quantity > 1 are summed correctly.
  *   - Response uses the standard { errorCode, message } error envelope on error.
@@ -29,9 +30,20 @@ interface HttpResponse {
   body: string;
 }
 
-function httpGet(url: string): Promise<HttpResponse> {
+function httpGet(
+  url: string,
+  headers: Record<string, string> = {}
+): Promise<HttpResponse> {
   return new Promise((resolve, reject) => {
-    const req = http.get(url, (res) => {
+    const parsed = new URL(url);
+    const options: http.RequestOptions = {
+      hostname: parsed.hostname,
+      port: parsed.port,
+      path: parsed.pathname + parsed.search,
+      method: "GET",
+      headers,
+    };
+    const req = http.request(options, (res) => {
       let body = "";
       res.on("data", (chunk: Buffer) => {
         body += chunk.toString();
@@ -44,6 +56,7 @@ function httpGet(url: string): Promise<HttpResponse> {
     req.setTimeout(10000, () => {
       req.destroy(new Error("Request timeout"));
     });
+    req.end();
   });
 }
 
@@ -210,7 +223,8 @@ describe(`GET /api/carts/:cartId/item-count — 200 for cart '${CART_ID_MULTI}' 
 
   beforeAll(async () => {
     const res = await httpGet(
-      `${baseUrl}/api/carts/${CART_ID_MULTI}/item-count`
+      `${baseUrl}/api/carts/${CART_ID_MULTI}/item-count`,
+      { "x-session-id": SESSION_ID_MULTI }
     );
     statusCode = res.statusCode;
     body = JSON.parse(res.body) as Record<string, unknown>;
@@ -244,7 +258,8 @@ describe(`GET /api/carts/:cartId/item-count — 200 for empty cart '${CART_ID_EM
 
   beforeAll(async () => {
     const res = await httpGet(
-      `${baseUrl}/api/carts/${CART_ID_EMPTY}/item-count`
+      `${baseUrl}/api/carts/${CART_ID_EMPTY}/item-count`,
+      { "x-session-id": SESSION_ID_EMPTY }
     );
     statusCode = res.statusCode;
     body = JSON.parse(res.body) as Record<string, unknown>;
@@ -274,7 +289,8 @@ describe(`GET /api/carts/:cartId/item-count — 200 for single-item cart '${CART
 
   beforeAll(async () => {
     const res = await httpGet(
-      `${baseUrl}/api/carts/${CART_ID_SINGLE}/item-count`
+      `${baseUrl}/api/carts/${CART_ID_SINGLE}/item-count`,
+      { "x-session-id": SESSION_ID_SINGLE }
     );
     statusCode = res.statusCode;
     body = JSON.parse(res.body) as Record<string, unknown>;
@@ -308,18 +324,18 @@ describe("GET /api/carts/:cartId/item-count — 404 for unknown cartId", () => {
 });
 
 // ---------------------------------------------------------------------------
-// 404 — non-UUID cartId (invalid UUID text)
+// 400 — non-UUID cartId (invalid UUID text)
 // ---------------------------------------------------------------------------
 
-describe("GET /api/carts/:cartId/item-count — 404 for non-UUID cartId", () => {
-  it("returns HTTP 404 when cartId 'not-a-uuid' is not a valid UUID", async () => {
+describe("GET /api/carts/:cartId/item-count — 400 for non-UUID cartId", () => {
+  it("returns HTTP 400 when cartId 'not-a-uuid' is not a valid UUID", async () => {
     const res = await httpGet(
       `${baseUrl}/api/carts/not-a-uuid/item-count`
     );
-    expect(res.statusCode).toBe(404);
+    expect(res.statusCode).toBe(400);
 
     const body = JSON.parse(res.body) as Record<string, unknown>;
-    expect(typeof body.errorCode).toBe("string");
+    expect(body.errorCode).toBe("INVALID_CART_ID");
     expect(typeof body.message).toBe("string");
   });
 });
@@ -344,11 +360,11 @@ describe("GET /api/carts/:cartId/item-count — 400 for whitespace-only cartId",
 // ---------------------------------------------------------------------------
 
 describe("GET /api/carts/:cartId/item-count — error envelope must not leak internals", () => {
-  it("404 body for unknown cartId 'cart-not-found-abc' does not contain SQL or stack trace", async () => {
+  it("400 body for non-UUID cartId 'cart-not-found-abc' does not contain SQL or stack trace", async () => {
     const res = await httpGet(
       `${baseUrl}/api/carts/cart-not-found-abc/item-count`
     );
-    expect(res.statusCode).toBe(404);
+    expect(res.statusCode).toBe(400);
     expect(res.body).not.toMatch(/at Object\.|at async|\.sql|SELECT|FROM/i);
   });
 });
@@ -360,12 +376,42 @@ describe("GET /api/carts/:cartId/item-count — error envelope must not leak int
 describe("GET /api/carts/:cartId/item-count — 200 response shape", () => {
   it("200 response for cart with items contains only the 'count' field at the top level", async () => {
     const res = await httpGet(
-      `${baseUrl}/api/carts/${CART_ID_SINGLE}/item-count`
+      `${baseUrl}/api/carts/${CART_ID_SINGLE}/item-count`,
+      { "x-session-id": SESSION_ID_SINGLE }
     );
     expect(res.statusCode).toBe(200);
 
     const body = JSON.parse(res.body) as Record<string, unknown>;
     const keys = Object.keys(body);
     expect(keys).toContain("count");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 403 — mismatched session (cart exists but belongs to a different session)
+// ---------------------------------------------------------------------------
+
+describe("GET /api/carts/:cartId/item-count — 403 for mismatched session", () => {
+  it(`returns HTTP 403 when X-Session-Id '${SESSION_ID_EMPTY}' does not own cart '${CART_ID_MULTI}'`, async () => {
+    const res = await httpGet(
+      `${baseUrl}/api/carts/${CART_ID_MULTI}/item-count`,
+      { "x-session-id": SESSION_ID_EMPTY }
+    );
+    expect(res.statusCode).toBe(403);
+
+    const body = JSON.parse(res.body) as Record<string, unknown>;
+    expect(body.errorCode).toBe("FORBIDDEN");
+    expect(typeof body.message).toBe("string");
+  });
+
+  it("returns HTTP 403 when X-Session-Id header is absent for an existing cart", async () => {
+    const res = await httpGet(
+      `${baseUrl}/api/carts/${CART_ID_MULTI}/item-count`
+    );
+    expect(res.statusCode).toBe(403);
+
+    const body = JSON.parse(res.body) as Record<string, unknown>;
+    expect(body.errorCode).toBe("FORBIDDEN");
+    expect(typeof body.message).toBe("string");
   });
 });
