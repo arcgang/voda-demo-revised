@@ -144,8 +144,11 @@ describe("PspAdapter.authorizeCardToken — failure path (default sentinel _FAIL
   });
 
   it("returns SIMULATED_DECLINE as the reason on decline", () => {
-    const result = adapter.authorizeCardToken(makeRequest({ tokenReference: "tok_nsf_FAIL" })) as PspAuthorizationResult & { reason: string };
-    expect(result.reason).toBe("SIMULATED_DECLINE");
+    const result = adapter.authorizeCardToken(makeRequest({ tokenReference: "tok_nsf_FAIL" }));
+    expect(result.status).toBe("DECLINED");
+    if (result.status === "DECLINED") {
+      expect(result.reason).toBe("SIMULATED_DECLINE");
+    }
   });
 
   it("echoes the tokenReference on a declined result", () => {

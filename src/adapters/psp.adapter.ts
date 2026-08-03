@@ -55,6 +55,12 @@ export class PspAdapter {
   authorizeCardToken(request: PspAuthorizationRequest): PspAuthorizationResult {
     const { tokenReference, amount, currency } = request;
 
+    if (!Number.isSafeInteger(amount) || amount <= 0) {
+      throw new Error(
+        "PspAdapter: amount must be a positive safe integer in minor units."
+      );
+    }
+
     if (PAN_PATTERN.test(tokenReference)) {
       throw new Error(
         "PspAdapter: raw card numbers are not accepted; supply an opaque token reference."
