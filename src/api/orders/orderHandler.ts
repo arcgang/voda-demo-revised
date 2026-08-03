@@ -8,8 +8,8 @@ interface LineItem {
   displayName: string;
   lineType: string;
   quantity: number;
-  onceOffAmount: number;
-  recurringAmount: number;
+  onceOffAmount: string;
+  recurringAmount: string;
 }
 
 interface EsimInstructions {
@@ -22,8 +22,8 @@ interface ConfirmationSummary {
   orderReference: string | null;
   orderDate: string;
   customerName: string | null;
-  totalOnceOff: number;
-  monthlyCharge: number;
+  totalOnceOff: string;
+  monthlyCharge: string;
   lineItems: LineItem[];
 }
 
@@ -49,12 +49,22 @@ function sendJson(
   res.end(json);
 }
 
+// Sum NUMERIC(12,2) string values using integer minor-unit arithmetic to avoid
+// floating-point precision loss.
+function sumDecimalStrings(values: string[]): string {
+  const totalCents = values.reduce((sum, v) => {
+    const [whole = "0", frac = ""] = v.split(".");
+    return sum + parseInt(whole, 10) * 100 + parseInt(frac.padEnd(2, "0").slice(0, 2), 10);
+  }, 0);
+  return `${Math.floor(totalCents / 100)}.${String(totalCents % 100).padStart(2, "0")}`;
+}
+
 export async function handleGetOrder(
   req: IncomingMessage,
   res: ServerResponse,
   orderId: string
 ): Promise<void> {
-  if (!orderId || orderId.trim().length === 0) {
+  if (orderId.trim().length === 0) {
     sendJson(res, 400, {
       errorCode: "INVALID_ORDER_ID",
       message: "orderId path parameter must not be empty.",
@@ -76,7 +86,8 @@ export async function handleGetOrder(
   }
 
   try {
-    // Single query: join shop_order → order_item + left-join activation_status
+    // Lateral subquery ensures deterministic selection of the most-recent
+    // activation_status row (guarding against multiple rows per order).
     const orderResult = await client.query<{
       order_id: string;
       external_order_reference: string | null;
@@ -88,15 +99,6 @@ export async function handleGetOrder(
       currency_code: string;
       created_at: Date;
       customer_id: string | null;
-      // order_item columns (aggregated)
-      items: Array<{
-        line_type: string;
-        display_name: string;
-        quantity: number;
-        once_off_amount: string;
-        recurring_amount: string;
-      }> | null;
-      // activation_status columns
       activation_state: string | null;
       esim_reference: string | null;
       esim_qr_payload: string | null;
@@ -116,9 +118,14 @@ export async function handleGetOrder(
          act.esim_reference,
          act.esim_qr_payload
        FROM shop_order so
-       LEFT JOIN activation_status act ON act.order_id = so.order_id
-       WHERE so.order_id = $1
-       LIMIT 1`,
+       LEFT JOIN LATERAL (
+         SELECT activation_state, esim_reference, esim_qr_payload
+         FROM activation_status
+         WHERE order_id = so.order_id
+         ORDER BY updated_at DESC
+         LIMIT 1
+       ) act ON TRUE
+       WHERE so.order_id = $1`,
       [orderId]
     );
 
@@ -132,7 +139,8 @@ export async function handleGetOrder(
 
     const order = orderResult.rows[0];
 
-    // Fetch order items in a single batched query
+    // Fetch order items; capped at 100 rows, deterministic order by amount DESC
+    // then stable tiebreaker on order_item_id ASC.
     const itemsResult = await client.query<{
       line_type: string;
       display_name: string;
@@ -148,7 +156,8 @@ export async function handleGetOrder(
          recurring_amount
        FROM order_item
        WHERE order_id = $1
-       ORDER BY once_off_amount DESC, recurring_amount DESC`,
+       ORDER BY once_off_amount DESC, recurring_amount DESC, order_item_id ASC
+       LIMIT 100`,
       [orderId]
     );
 
@@ -156,14 +165,16 @@ export async function handleGetOrder(
       displayName: row.display_name,
       lineType: row.line_type,
       quantity: Number(row.quantity),
-      onceOffAmount: Number(row.once_off_amount),
-      recurringAmount: Number(row.recurring_amount),
+      onceOffAmount: row.once_off_amount,
+      recurringAmount: row.recurring_amount,
     }));
 
-    const totalOnceOff = lineItems.reduce((sum, l) => sum + l.onceOffAmount, 0);
-    const monthlyCharge = lineItems.reduce(
-      (sum, l) => sum + l.recurringAmount,
-      0
+    // Compute totals via integer minor-unit arithmetic to preserve NUMERIC precision.
+    const totalOnceOff = sumDecimalStrings(
+      itemsResult.rows.map((r) => r.once_off_amount)
+    );
+    const monthlyCharge = sumDecimalStrings(
+      itemsResult.rows.map((r) => r.recurring_amount)
     );
 
     const confirmationSummary: ConfirmationSummary = {
@@ -189,11 +200,14 @@ export async function handleGetOrder(
       };
     }
 
+    // activationStatus is sourced exclusively from shop_order.activation_status,
+    // which is the denormalised order-level status kept in sync by the order service.
+    // activation_state from the activation_status join is used only for eSIM gating.
     const responseBody: OrderConfirmationResponse = {
       orderStatus: order.order_status,
       paymentStatus: order.payment_status,
       verificationStatus: order.verification_status,
-      activationStatus: order.activation_state ?? order.activation_status,
+      activationStatus: order.activation_status,
       confirmationSummary,
       esimInstructions,
     };

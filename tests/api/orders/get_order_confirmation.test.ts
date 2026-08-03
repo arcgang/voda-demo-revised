@@ -296,6 +296,21 @@ describe("GET /api/orders/:orderId — 404 for unknown order", () => {
 });
 
 // ---------------------------------------------------------------------------
+// 400 — whitespace-only orderId (URL-encoded space %20)
+// ---------------------------------------------------------------------------
+
+describe("GET /api/orders/:orderId — 400 for whitespace-only orderId", () => {
+  it("returns HTTP 400 when orderId path segment is '%20' (URL-encoded whitespace)", async () => {
+    const res = await httpGet(`${baseUrl}/api/orders/%20`);
+    expect(res.statusCode).toBe(400);
+
+    const body = JSON.parse(res.body) as Record<string, unknown>;
+    expect(body.errorCode).toBe("INVALID_ORDER_ID");
+    expect(typeof body.message).toBe("string");
+  });
+});
+
+// ---------------------------------------------------------------------------
 // 200 — demo order (ORD-3001, no eSIM activation row)
 // ---------------------------------------------------------------------------
 
@@ -388,8 +403,10 @@ describe(`GET /api/orders/:orderId — 200 for demo order ${DEMO_ORDER_ID}`, () 
       expect(typeof item.displayName).toBe("string");
       expect(typeof item.lineType).toBe("string");
       expect(typeof item.quantity).toBe("number");
-      expect(typeof item.onceOffAmount).toBe("number");
-      expect(typeof item.recurringAmount).toBe("number");
+      // Monetary amounts are returned as NUMERIC-safe decimal strings to avoid
+      // floating-point precision loss.
+      expect(typeof item.onceOffAmount).toBe("string");
+      expect(typeof item.recurringAmount).toBe("string");
     }
   });
 

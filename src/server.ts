@@ -10,7 +10,8 @@ const requestHandler: http.RequestListener = (req, res) => {
 
   const orderMatch = ORDER_RE.exec(url);
   if (orderMatch && method === "GET") {
-    handleGetOrder(req, res, orderMatch[1]).catch((err: unknown) => {
+    const orderId = decodeURIComponent(orderMatch[1]);
+    handleGetOrder(req, res, orderId).catch((err: unknown) => {
       console.error("[server] unhandled error in handleGetOrder:", err);
       if (!res.headersSent) {
         res.writeHead(500, { "Content-Type": "application/json" });
