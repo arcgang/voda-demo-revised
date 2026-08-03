@@ -8,7 +8,9 @@
  *   - Returns HTTP 404 when the cartId does not exist.
  *   - Returns HTTP 400 when the cartId path segment is empty / whitespace-only.
  *   - Returns HTTP 400 for a non-UUID cartId (invalid UUID text).
- *   - Returns HTTP 403 when the X-Session-Id header does not match the cart owner.
+ *   - Returns HTTP 401 when the X-Session-Id header is absent (unauthenticated).
+ *   - Returns HTTP 403 when the X-Session-Id header does not match the cart owner (unauthorised).
+ *   - Returns HTTP 500 with standard error envelope on unhandled database failure.
  *   - count is an integer (not a string, not a float).
  *   - Multiple items with quantity > 1 are summed correctly.
  *   - Response uses the standard { errorCode, message } error envelope on error.
@@ -20,6 +22,7 @@ import * as path from "path";
 import * as fs from "fs/promises";
 import { Client } from "pg";
 import { getClient } from "../../migration/helpers";
+import { pool } from "../../../src/db.js";
 
 // ---------------------------------------------------------------------------
 // HTTP helper
@@ -405,14 +408,44 @@ describe("GET /api/carts/:cartId/item-count — 403 for mismatched session", () 
     expect(typeof body.message).toBe("string");
   });
 
-  it("returns HTTP 403 when X-Session-Id header is absent for an existing cart", async () => {
+  it("returns HTTP 401 when X-Session-Id header is absent for an existing cart", async () => {
     const res = await httpGet(
       `${baseUrl}/api/carts/${CART_ID_MULTI}/item-count`
     );
-    expect(res.statusCode).toBe(403);
+    expect(res.statusCode).toBe(401);
 
     const body = JSON.parse(res.body) as Record<string, unknown>;
-    expect(body.errorCode).toBe("FORBIDDEN");
+    expect(body.errorCode).toBe("UNAUTHENTICATED");
     expect(typeof body.message).toBe("string");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 500 — database failure returns standard error envelope
+// ---------------------------------------------------------------------------
+
+describe("GET /api/carts/:cartId/item-count — 500 on database failure", () => {
+  it(`returns HTTP 500 with standard error envelope when a DB error occurs for cart '${CART_ID_MULTI}'`, async () => {
+    // Temporarily break the pool so the handler throws on the first query.
+    const originalQuery = pool.query.bind(pool) as typeof pool.query;
+    (pool as unknown as { query: unknown }).query = () =>
+      Promise.reject(new Error("simulated database failure"));
+
+    let res: HttpResponse;
+    try {
+      res = await httpGet(
+        `${baseUrl}/api/carts/${CART_ID_MULTI}/item-count`,
+        { "x-session-id": SESSION_ID_MULTI }
+      );
+    } finally {
+      (pool as unknown as { query: unknown }).query = originalQuery;
+    }
+
+    expect(res!.statusCode).toBe(500);
+
+    const body = JSON.parse(res!.body) as Record<string, unknown>;
+    expect(body.errorCode).toBe("INTERNAL_ERROR");
+    expect(typeof body.message).toBe("string");
+    expect(body.message).not.toMatch(/simulated database failure/i);
   });
 });

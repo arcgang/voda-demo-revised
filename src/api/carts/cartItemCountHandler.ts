@@ -47,10 +47,16 @@ export async function cartItemCountHandler(
 
   const cartSessionId = cartCheck.rows[0].session_id;
   const requestSessionId = req.headers["x-session-id"];
-  if (
-    typeof requestSessionId !== "string" ||
-    requestSessionId.trim() !== cartSessionId
-  ) {
+
+  if (typeof requestSessionId !== "string") {
+    sendJson(res, 401, {
+      errorCode: "UNAUTHENTICATED",
+      message: "Authentication required. Provide an X-Session-Id header.",
+    });
+    return;
+  }
+
+  if (requestSessionId.trim() !== cartSessionId) {
     sendJson(res, 403, {
       errorCode: "FORBIDDEN",
       message: "You do not have access to this cart.",

@@ -20,7 +20,10 @@ export const app = http.createServer(
           message: "An unexpected error occurred.",
         });
         if (!res.headersSent) {
-          res.writeHead(500, { "Content-Type": "application/json" });
+          res.writeHead(500, {
+            "Content-Type": "application/json",
+            "Content-Length": Buffer.byteLength(payload),
+          });
           res.end(payload);
         }
         // Log without leaking internals to client
