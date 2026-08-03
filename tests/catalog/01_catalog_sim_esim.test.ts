@@ -318,7 +318,7 @@ describe("GET /api/markets/{marketCode}/catalog — market isolation", () => {
   });
 
   it("a product seeded with availability_status='UNAVAILABLE' for a market is absent from the catalog response", async () => {
-    // Insert an unavailable eSIM product for ZA and confirm it is not returned.
+    // Insert an unavailable eSIM product for ZA (both status and JSON flag set) and confirm it is not returned.
     await dbClient.query(`
       INSERT INTO product_cache
         (product_id, market_code, product_type, name,
@@ -336,15 +336,32 @@ describe("GET /api/markets/{marketCode}/catalog — market isolation", () => {
     expect(ids).not.toContain("esim_za_unavailable");
   });
 
+  it("a product with availability_status='AVAILABLE' but availableInMarket:false in metadata is absent from the catalog response", async () => {
+    // This test isolates the metadata_json filter: the row passes the availability_status
+    // check but must be excluded solely because availableInMarket is false.
+    await dbClient.query(`
+      INSERT INTO product_cache
+        (product_id, market_code, product_type, name,
+         price_once_off, price_recurring, availability_status, metadata_json)
+      VALUES
+        ('esim_za_market_excluded', 'ZA', 'ESIM', 'Market-Excluded eSIM',
+         0.00, 0.00, 'AVAILABLE', '{"availableInMarket":false}'::jsonb)
+      ON CONFLICT (product_id) DO NOTHING
+    `);
+
+    const { body } = await get("/api/markets/ZA/catalog?category=esim");
+    expect(isCatalogResponse(body)).toBe(true);
+    const catalog = body as CatalogResponse;
+    const ids = catalog.products.map((p) => p.id);
+    expect(ids).not.toContain("esim_za_market_excluded");
+  });
+
   it("the ZA catalog category=sim contains exactly the seeded ZA SIM products (no cross-market leakage)", async () => {
     const { body } = await get("/api/markets/ZA/catalog?category=sim");
     expect(isCatalogResponse(body)).toBe(true);
     const catalog = body as CatalogResponse;
-    // All returned products must belong to ZA
-    for (const p of catalog.products) {
-      // The product ID must be one of the ZA-seeded SIM products
-      expect(["sim_standard_za"]).toContain(p.id);
-    }
+    const ids = catalog.products.map((p) => p.id);
+    expect(ids).toEqual(["sim_standard_za"]);
   });
 });
 

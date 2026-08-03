@@ -32,6 +32,12 @@ CREATE TABLE IF NOT EXISTS product_cache (
     updated_at          TIMESTAMPTZ  NOT NULL DEFAULT NOW()
 );
 
+-- FK column index and composite index for the catalog query filter columns
+CREATE INDEX IF NOT EXISTS idx_product_cache_market_code
+    ON product_cache(market_code);
+CREATE INDEX IF NOT EXISTS idx_product_cache_market_status_type
+    ON product_cache(market_code, availability_status, product_type);
+
 -- 3. customer_session — references market_config
 CREATE TABLE IF NOT EXISTS customer_session (
     session_id       UUID        PRIMARY KEY,

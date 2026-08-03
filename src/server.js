@@ -51,8 +51,9 @@ async function resolveMarketCode(req, searchParams, pathMarketCode) {
         [sessionId]
       );
       if (result.rows.length > 0) return result.rows[0].market_code;
-    } catch {
-      // malformed session_id (e.g. non-UUID) causes a PostgreSQL type error — fall through to next source
+    } catch (sessionErr) {
+      // malformed session_id (e.g. non-UUID) causes a PostgreSQL type error — skip and continue
+      console.warn("resolveMarketCode: session lookup failed, falling through", sessionErr instanceof Error ? sessionErr.message : sessionErr);
     }
   }
 
@@ -136,7 +137,7 @@ async function handleCatalog(req, res, pathMarketCode, searchParams) {
       price: row.price_once_off,
       activationImplications,
       compatiblePlanIds,
-      availableInMarket: true,
+      availableInMarket: meta.availableInMarket ?? true,
     };
   });
 
