@@ -219,10 +219,12 @@ describe("ConsentService.recordConsent — consent_record persistence", () => {
        ORDER BY purpose_code`,
       [sid]
     );
-    expect(result.rows.find((r) => r.purpose_code === "MARKETING")!.granted).toBe(false);
-    expect(
-      result.rows.find((r) => r.purpose_code === "PERSONALIZATION")!.granted
-    ).toBe(true);
+    const marketingRow = result.rows.find((r) => r.purpose_code === "MARKETING");
+    if (!marketingRow) throw new Error("MARKETING row not found");
+    expect(marketingRow.granted).toBe(false);
+    const personalizationRow = result.rows.find((r) => r.purpose_code === "PERSONALIZATION");
+    if (!personalizationRow) throw new Error("PERSONALIZATION row not found");
+    expect(personalizationRow.granted).toBe(true);
   });
 
   it("stores source_channel = 'WEB' on every row", async () => {
@@ -714,5 +716,10 @@ describe("POST /api/consent — HTTP endpoint", () => {
     expect(msg).not.toMatch(/violates foreign key constraint/i);
     expect(msg).not.toMatch(/consent_record/i);
     expect(msg).not.toMatch(/customer_session/i);
+  });
+
+  it("returns HTTP 404 for an unknown path", async () => {
+    const { status } = await post("/api/unknown", {});
+    expect(status).toBe(404);
   });
 });
